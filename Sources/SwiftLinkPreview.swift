@@ -209,8 +209,9 @@ open class SwiftLinkPreview: NSObject {
     private func addHTTPSIfNeeded(_ target: String) -> String {
         if target.hasPrefix("//") { return "https:\(target)" }
 
-        // URL.scheme can't be used here, because it takes the host in host:8080 for a scheme
-        let hasScheme = target.range(of: "^[a-z][a-z0-9+.-]*://", options: [.regularExpression, .caseInsensitive]) != nil
+        // URL.scheme can't be used here, because it takes the host in host:8080 for a scheme.
+        // Up to five digits after the colon are a port. Anything else, as in mailto: or tel:, follows a scheme.
+        let hasScheme = target.range(of: "^[a-z][a-z0-9+.-]*:(?![0-9]{1,5}([/?#]|$))", options: [.regularExpression, .caseInsensitive]) != nil
 
         return hasScheme || target.hasPrefix("/") ? target : "https://\(target)"
     }
