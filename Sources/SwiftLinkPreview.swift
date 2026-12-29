@@ -195,7 +195,7 @@ open class SwiftLinkPreview: NSObject {
                 let firstCharIndex = absoluteString.firstIndex(of: firstChar) {
                 absoluteString = String(absoluteString[firstCharIndex ..< absoluteString.index(before: range.upperBound)])
 
-                if let decoded = absoluteString.removingPercentEncoding, let newURL = URL(string: decoded) {
+                if let decoded = absoluteString.removingPercentEncoding, !decoded.isEmpty, let newURL = URL(string: addHTTPSIfNeeded(decoded)) {
                     url = newURL
                 }
             }
@@ -203,6 +203,16 @@ open class SwiftLinkPreview: NSObject {
         }
 
         return url
+    }
+
+    // A redirection target without a scheme gets https, like a typed link. A path, such as /page, is not changed.
+    private func addHTTPSIfNeeded(_ target: String) -> String {
+        if target.hasPrefix("//") { return "https:\(target)" }
+
+        // URL.scheme can't be used here, because it takes the host in host:8080 for a scheme
+        let hasScheme = target.range(of: "^[a-z][a-z0-9+.-]*://", options: [.regularExpression, .caseInsensitive]) != nil
+
+        return hasScheme || target.hasPrefix("/") ? target : "https://\(target)"
     }
 
     //Objective-C wrapper for preview method.  Core incompataility is use of Swift specific enum types in closures.
@@ -402,12 +412,11 @@ extension SwiftLinkPreview {
             completion(result)
         } else {
 
-            guard let sourceUrl = url.scheme == "http" || url.scheme == "https" ? url: URL( string: "https://\(url)" )
-                else {
-                    if !cancellable.isCancelled { onError(.invalidURL(url.absoluteString)) }
-                    return
+            guard ["http", "https"].contains(url.scheme?.lowercased()) else {
+                if !cancellable.isCancelled { onError(.invalidURL(url.absoluteString)) }
+                return
             }
-            var request = URLRequest( url: sourceUrl )
+            var request = URLRequest( url: url )
             request.addValue("text/html,application/xhtml+xml,application/xml", forHTTPHeaderField: "Accept")
             request.addValue("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36", forHTTPHeaderField: "user-Agent")
             let (data, urlResponse, error) = session.synchronousDataTask(with: request )
@@ -442,7 +451,7 @@ extension SwiftLinkPreview {
                 }
             } else {
                 do {
-                    let data = try Data(contentsOf: sourceUrl)
+                    let data = try Data(contentsOf: url)
                     var source: NSString? = nil
                     NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &source, usedLossyConversion: nil)
 
@@ -451,11 +460,11 @@ extension SwiftLinkPreview {
                             self.parseHtmlString(source as String, response: response, completion: completion)
                         }
                     } else {
-                        onError(.parseError(sourceUrl.absoluteString))
+                        onError(.parseError(url.absoluteString))
                     }
                 } catch _ {
                     if !cancellable.isCancelled {
-                        onError(.parseError(sourceUrl.absoluteString))
+                        onError(.parseError(url.absoluteString))
                     }
                 }
             }
