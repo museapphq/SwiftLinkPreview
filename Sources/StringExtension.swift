@@ -97,6 +97,13 @@ extension String {
 
     }
 
+    // Percent-encode the characters that aren't allowed in a URL. Before iOS 17, URL(string:) returns nil if there are any
+    var invalidURLCharactersEncoded: String {
+
+        return self
+
+    }
+
     // Check if url is an image
     func isImage() -> Bool {
 

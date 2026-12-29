@@ -207,6 +207,40 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithOtherFormsOfBaseTag() throws {
+
+        let image = openGraphImage("a.png")
+
+        XCTAssertEqual(try previewPage(head: "<base href='https://host/resource/'>" + image).image, "https://host/resource/a.png")
+        XCTAssertEqual(try previewPage(head: "<base target=\"_self\" href = \"/resource/\">" + image).image, "https://example.com/resource/a.png")
+        XCTAssertEqual(try previewPage(head: "<base data-href=\"https://host/resource/\">" + image).image, "https://example.com/blog/a.png")
+
+    }
+
+    func testVideoRelativeToPage() throws {
+
+        let result = try previewPage(head: "<meta property=\"og:video\" content=\"videos/a.mp4\" />")
+
+        XCTAssertEqual(result.video, "https://example.com/blog/videos/a.mp4")
+
+    }
+
+    func testBaseURLOfResponseIsTheHost() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("a.png")).baseURL, "https://example.com")
+
+    }
+
+    func testImageWithCharactersThatNeedEncoding() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("my photo.png")).image, "https://example.com/blog/my%20photo.png")
+
+        // URL(string:) also does this since iOS 17, so check the encoding for older systems by itself
+        XCTAssertEqual("my photo é.png?w=1&h=[2]#top".invalidURLCharactersEncoded, "my%20photo%20%C3%A9.png?w=1&h=[2]#top")
+        XCTAssertEqual("my%20photo.png".invalidURLCharactersEncoded, "my%20photo.png")
+
+    }
+
 }
 
 // Serves the same HTML for every request
