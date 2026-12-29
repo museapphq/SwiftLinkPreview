@@ -312,6 +312,16 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageTagWithoutSource() throws {
+
+        // The source of the next tag isn't the image
+        XCTAssertEqual(try previewPage(body: "<img srcset=\"/a.png 2x\"><iframe src=\"/widget\"></iframe><img src=\"/b.png\">").image, "https://example.com/b.png")
+
+        XCTAssertEqual(try previewPage(body: "<img alt=\"1 > 0\" src=\"/a.png\">").image, "https://example.com/a.png")
+        XCTAssertEqual(try previewPage(body: "<img class=\"lazy\" data-src=\"/a.png\">").image, "https://example.com/a.png")
+
+    }
+
     func testOpenGraphImageWithContentBeforeProperty() throws {
 
         // The content of the next tag isn't the image
@@ -337,6 +347,20 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testRedirectToURLWithAnotherURLInQuery() throws {
+
+        // The page is the login page, not the one to return to
+        let login = "https://example.com/login?return_url=%2Fmembers%2Fpost"
+
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(head: openGraphImage("a.png"), redirectsOfGET: ["/blog/post": login], contentTypeOfHEAD: contentType)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, login, contentType)
+            XCTAssertEqual(result.image, "https://example.com/a.png", contentType)
+        }
+
+    }
+
     func testMetaRefresh() throws {
 
         for content in ["0;url=/next/post", "0; url=/next/post", "0; URL='/next/post'", "0; url = /next/post"] {
@@ -344,6 +368,24 @@ class ImageTests: XCTestCase {
 
             XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post", content)
             XCTAssertEqual(result.image, "https://example.com/next/a.png", content)
+        }
+
+    }
+
+    func testMetaRefreshWithOtherQuotes() throws {
+
+        for tag in ["<meta http-equiv='refresh' content='0; url=\"/next\"'>", "<meta content=\"0; url=/next\" http-equiv=\"Refresh\" />", "<meta http-equiv=refresh content=0;url=/next>"] {
+            XCTAssertEqual(try previewPage(head: tag).finalUrl?.absoluteString, "https://example.com/next", tag)
+        }
+
+    }
+
+    func testMetaRefreshToURLWithSpecialCharacters() throws {
+
+        for content in ["0; url=/next;id=1?a=1&amp;b=2&copy=3", "0; url='/next;id=1?a=1&amp;b=2&copy=3'"] {
+            let result = try previewPage(refreshes: ["/blog/post": content])
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next;id=1?a=1&b=2&copy=3", content)
         }
 
     }
@@ -364,11 +406,23 @@ class ImageTests: XCTestCase {
 
     }
 
-    func testMetaRefreshForBrowsersWithoutScripts() throws {
+    func testMetaRefreshThatNeverEnds() throws {
 
-        let result = try previewPage(head: "<noscript>\n<meta http-equiv=\"refresh\" content=\"0;url=/enable-scripts\">\n</noscript>")
+        // Every page refreshes to a new URL: /blog/wait/post, /blog/wait/wait/post, ...
+        let result = try previewPage(head: "<meta http-equiv=\"refresh\" content=\"0;url=wait/post\">")
 
-        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(result.title, "A page with images")
+
+    }
+
+    func testMetaRefreshThatIsNotActive() throws {
+
+        // A browser that runs scripts ignores a refresh in any of these
+        let refresh = "<meta http-equiv=\"refresh\" content=\"0; url=/next\">"
+
+        for head in ["<noscript>\n\(refresh)\n</noscript >", "<!--\n\(refresh)\n-->", "<script>\nvar tag = '\(refresh)';\n</script>"] {
+            XCTAssertEqual(try previewPage(head: head).finalUrl?.absoluteString, "https://example.com/blog/post", head)
+        }
 
     }
 
@@ -396,8 +450,8 @@ private class PageStub: URLProtocol {
 
         if !isHEAD, let target = PageStub.redirectsOfGET[url.path] {
             let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": target])!
+            // The session loads the target with a new PageStub, so this one must not finish the task
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: target)!), redirectResponse: response)
-            client?.urlProtocolDidFinishLoading(self)
             return
         }
 

@@ -75,6 +75,13 @@ class IconTests: XCTestCase {
         XCTAssertNil(icon("<link rel=\"stylesheet\" href=\"/css/icons.css\">"))
     }
 
+    func testLinkToStartupImage() {
+        let link = "<link rel=\"icon\" href=\"/favicon.ico\">"
+
+        XCTAssertEqual(icon("<link rel='apple-touch-startup-image' href='/splash.png'>" + link), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link rel=\"apple-touch-startup-image\" href=\"/splash.png\">" + link), "https://example.com/favicon.ico")
+    }
+
     func testLinkWithOtherQuotes() {
         XCTAssertEqual(icon("<link rel='icon' href='/favicon.ico'>"), "https://example.com/favicon.ico")
         XCTAssertEqual(icon("<link rel=icon href=/favicon.ico>"), "https://example.com/favicon.ico")
