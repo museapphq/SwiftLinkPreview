@@ -29,11 +29,13 @@ class HugeTests: XCTestCase {
             <p>\(expectedTitle)</p>
             <p>\(expectedDescription)</p>
             \(self.filler(rows: 9000))
+            <p>Past the search limit</p>
             </body></html>
             """.extendedTrim
 
-        // Regex.pregMatchAll only searches the start of a page longer than 300,000 characters
-        XCTAssertGreaterThan(source.count, 300000)
+        // Regex.pregMatchAll only searches the first 300,000 characters, so it doesn't reach the last paragraph
+        let paragraphs = Regex.pregMatchAll(source, regex: Regex.tagPattern("p"), index: 2)
+        XCTAssertEqual(paragraphs, ["Log in", expectedTitle, expectedDescription])
 
         let title = self.slp.crawlCode(source, minimum: SwiftLinkPreview.titleMinimumRelevant)
         let description = self.slp.crawlCode(source, minimum: SwiftLinkPreview.decriptionMinimumRelevant)
