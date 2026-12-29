@@ -92,7 +92,8 @@ class RegexTests: XCTestCase {
         for link in [
             "https://www.example.com/?url=ftp://www.example.org/page",
             "https://www.example.com/?url=mailto%3Ahelp%40example.org",
-            "https://www.example.com/?url=tel%3A%2B15551234567"
+            "https://www.example.com/?url=tel%3A%2B15551234567",
+            "https://www.example.com/?url=tel%3A5551234567"
         ] {
 
             let result = previewWithoutNetwork(link)
