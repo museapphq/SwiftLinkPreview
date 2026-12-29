@@ -20,11 +20,20 @@ class RegexTests: XCTestCase {
 
         for url in URLs.bunch {
 
-            let extracted = slp.extractURL(text: url[0])
+            let extracted = slp.extractURL(text: url[0])?.absoluteString
 
-            // print(extracted?.absoluteString, url[1])
+            // print(extracted, url[1])
 
-            XCTAssertEqual(extracted?.absoluteString, url[1])
+            if !url[0].contains("://"), extracted?.hasPrefix("https://") == true {
+
+                // The text has no scheme, so NSDataDetector picks one: http on iOS 27.0 and earlier, https on iOS 27.2
+                XCTAssertEqual(extracted, url[1].replace("http://", with: "https://"))
+
+            } else {
+
+                XCTAssertEqual(extracted, url[1])
+
+            }
 
         }
 
