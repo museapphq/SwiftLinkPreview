@@ -61,6 +61,35 @@ class IconTests: XCTestCase {
         }
     }
 
+    private func icon(_ htmlCode: String) -> String? {
+        var result = Response()
+        result.finalUrl = URL(string: "https://example.com/blog/post")
+        return slp.crawIcon(htmlCode, result: result).icon
+    }
+
+    func testLinkThatIsNotAnIcon() {
+        let link = "<link rel=\"icon\" href=\"/favicon.ico\">"
+
+        XCTAssertEqual(icon("<link rel=\"stylesheet\" href=\"/css/icons.css\">" + link), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link rel=\"stylesheet\" href=\"/css/apple-touch.css\">" + link), "https://example.com/favicon.ico")
+        XCTAssertNil(icon("<link rel=\"stylesheet\" href=\"/css/icons.css\">"))
+    }
+
+    func testLinkWithOtherQuotes() {
+        XCTAssertEqual(icon("<link rel='icon' href='/favicon.ico'>"), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link rel=icon href=/favicon.ico>"), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link href = \"/favicon.ico\" rel = \"icon\" />"), "https://example.com/favicon.ico")
+    }
+
+    func testLinkWithUppercaseRel() {
+        XCTAssertEqual(icon("<link rel=\"SHORTCUT ICON\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<LINK REL=\"Shortcut Icon\" HREF=\"/images/logo.png\">"), "https://example.com/images/logo.png")
+    }
+
+    func testLinkWithEntitiesInHref() {
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"/icon.png?v=1&amp;s=2\">"), "https://example.com/icon.png?v=1&s=2")
+    }
+
     fileprivate func random(array: [String]) -> String {
         let randomIndex = Int(arc4random_uniform(UInt32(array.count)))
         return array[randomIndex]

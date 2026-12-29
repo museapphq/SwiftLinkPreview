@@ -115,9 +115,13 @@ class ImageTests: XCTestCase {
 
     // MARK: - Relative URLs
     // Preview a page that is served locally, so the result doesn't depend on the network
-    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+    // Refreshes and redirects are listed by the path of the page that has them
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", file: StaticString = #filePath, line: UInt = #line) throws -> Response {
 
         PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
+        PageStub.refreshes = refreshes
+        PageStub.redirectsOfGET = redirectsOfGET
+        PageStub.contentTypeOfHEAD = contentTypeOfHEAD
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PageStub.self]
@@ -125,14 +129,15 @@ class ImageTests: XCTestCase {
 
         var response: Response?
         let finished = expectation(description: "Preview of \(url)")
-        slp.preview(url, onSuccess: {
+        let cancellable = slp.preview(url, onSuccess: {
             response = $0
             finished.fulfill()
         }, onError: {
             XCTFail("\($0)", file: file, line: line)
             finished.fulfill()
         })
-        wait(for: [finished], timeout: 30)
+        wait(for: [finished], timeout: 10)
+        cancellable.cancel()
 
         return try XCTUnwrap(response, file: file, line: line)
 
@@ -270,12 +275,112 @@ class ImageTests: XCTestCase {
 
     }
 
+    // MARK: - HTML entities
+    func testImageWithEntitiesInURL() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/p.png?w=1&amp;h=2")).image, "https://cdn.example.org/p.png?w=1&h=2")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&#038;h=2&#x26;q=3")).image, "https://example.com/p.png?w=1&h=2&q=3")
+        XCTAssertEqual(try previewPage(body: "<img class=\"a\" src=\"/p.png?w=1&amp;h=2\" alt=\"\">").image, "https://example.com/p.png?w=1&h=2")
+        XCTAssertEqual(try previewPage(head: "<base href=\"/r&amp;d/\">" + openGraphImage("a.png")).image, "https://example.com/r&d/a.png")
+
+    }
+
+    func testImageWithTextThatIsNotAnEntity() throws {
+
+        // Only a complete entity is decoded, and only once
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&copy=2")).image, "https://example.com/p.png?w=1&copy=2")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;amp;b")).image, "https://example.com/p.png?q=a&amp;b")
+
+    }
+
+    // MARK: - Adjacent tags
+    func testAdjacentOpenGraphImages() {
+
+        let images = ["/first.png", "/second.png", "/third.png"]
+        let tags = images.map { "<meta property=\"og:image\" content=\"\($0)\">" }.joined()
+
+        XCTAssertEqual(slp.crawlImages(tags, result: Response()).images, images)
+
+    }
+
+    func testAdjacentImageTags() {
+
+        let images = ["/first.png", "/second.png", "/third.png"]
+        let tags = images.map { "<img src=\"\($0)\">" }.joined()
+
+        XCTAssertEqual(slp.crawlImages(tags, result: Response()).images, images)
+
+    }
+
+    func testOpenGraphImageWithContentBeforeProperty() throws {
+
+        // The content of the next tag isn't the image
+        let result = try previewPage(head: "<meta content=\"/a.png\" property=\"og:image\"><meta property=\"og:title\" content=\"Title\">")
+
+        XCTAssertEqual(result.image, "https://example.com/a.png")
+
+    }
+
+    // MARK: - Redirects
+    func testImageWhenOnlyGETIsRedirected() throws {
+
+        // Some servers don't answer HEAD with the type of the page
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(at: "https://example.com/old/post", head: openGraphImage("a.png"), redirectsOfGET: ["/old/post": "https://www.example.org/new/post"], contentTypeOfHEAD: contentType)
+
+            XCTAssertEqual(result.image, "https://www.example.org/new/a.png", contentType)
+            XCTAssertEqual(result.url?.absoluteString, "https://example.com/old/post", contentType)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/new/post", contentType)
+            XCTAssertEqual(result.canonicalUrl, "www.example.org", contentType)
+            XCTAssertEqual(result.baseURL, "https://www.example.org", contentType)
+        }
+
+    }
+
+    func testMetaRefresh() throws {
+
+        for content in ["0;url=/next/post", "0; url=/next/post", "0; URL='/next/post'", "0; url = /next/post"] {
+            let result = try previewPage(at: "https://example.com/old/post", head: openGraphImage("a.png"), refreshes: ["/old/post": content])
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post", content)
+            XCTAssertEqual(result.image, "https://example.com/next/a.png", content)
+        }
+
+    }
+
+    func testMetaRefreshRelativeToRedirectedPage() throws {
+
+        let result = try previewPage(at: "https://example.com/start", refreshes: ["/old/post": "0;url=next"], redirectsOfGET: ["/start": "https://example.com/old/post"])
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/old/next")
+
+    }
+
+    func testMetaRefreshThatRepeats() throws {
+
+        // A page that reloads itself, and two pages that refresh to each other
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "300;url=/blog/post"]).finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"]).finalUrl?.absoluteString, "https://example.com/b")
+
+    }
+
+    func testMetaRefreshForBrowsersWithoutScripts() throws {
+
+        let result = try previewPage(head: "<noscript>\n<meta http-equiv=\"refresh\" content=\"0;url=/enable-scripts\">\n</noscript>")
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post")
+
+    }
+
 }
 
-// Serves the same HTML for every request
+// Serves the same HTML for every request, apart from the pages that refresh or redirect to another one
 private class PageStub: URLProtocol {
 
     static var html = ""
+    static var refreshes: [String: String] = [:]
+    static var redirectsOfGET: [String: String] = [:]
+    static var contentTypeOfHEAD = "text/html"
 
     override class func canInit(with request: URLRequest) -> Bool {
         return true
@@ -286,10 +391,23 @@ private class PageStub: URLProtocol {
     }
 
     override func startLoading() {
-        let headers = ["Content-Type": "text/html; charset=utf-8"]
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        let url = request.url!
+        let isHEAD = request.httpMethod == "HEAD"
+
+        if !isHEAD, let target = PageStub.redirectsOfGET[url.path] {
+            let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": target])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: target)!), redirectResponse: response)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
+        let contentType = isHEAD ? PageStub.contentTypeOfHEAD : "text/html"
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType + "; charset=utf-8"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(PageStub.html.utf8))
+        if !isHEAD {
+            let refresh = PageStub.refreshes[url.path].map { "<meta http-equiv=\"refresh\" content=\"\($0)\">" }
+            client?.urlProtocol(self, didLoad: Data((refresh ?? PageStub.html).utf8))
+        }
         client?.urlProtocolDidFinishLoading(self)
     }
 
