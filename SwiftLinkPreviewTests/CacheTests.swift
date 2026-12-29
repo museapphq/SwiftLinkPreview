@@ -52,20 +52,26 @@ class CacheTests: XCTestCase {
     func testOnDiskCacheRemovesExpiredResponseOnLookup() {
         let cache = OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.shortTimeout)
         cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+        XCTAssertEqual(self.savedResponse(from: cache)?.title, "Article")
         self.waitForShortTimeout()
 
         XCTAssertNil(cache.slp_getCachedResponse(url: self.url))
+        XCTAssertNil(self.savedResponse(from: cache))
+    }
 
-        // The file is saved asynchronously on the cache's serial queue, so a second lookup waits for that save.
-        XCTAssertNil(cache.slp_getCachedResponse(url: self.url))
+    // Reads the response back from the file, whether or not it has expired in the given cache.
+    func savedResponse(from cache: OnDiskCache) -> Response? {
+        // The file is saved asynchronously on the cache's serial queue, so looking up another URL waits for that save.
+        XCTAssertNil(cache.slp_getCachedResponse(url: "https://example.com/other"))
 
-        // The long timeout means this cache would return the entry if it were still in the file.
-        let reloadedCache = OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.longTimeout)
-        XCTAssertNil(reloadedCache.slp_getCachedResponse(url: self.url))
+        return OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.longTimeout).slp_getCachedResponse(url: self.url)
     }
 
     // MARK: - InMemoryCache
+    // The expiry tests use a long cleanupInterval so that the cleanup timer never fires during a test.
+
     // Counts the stored entries directly, because a lookup would hide an expired entry that is still stored.
+    // This reads outside the cache's queue, so call it only when no cleanup is pending.
     func storedEntryCount(in cache: InMemoryCache) throws -> Int {
         let entries = try XCTUnwrap(Mirror(reflecting: cache).descendant("cache"))
         return Mirror(reflecting: entries).children.count
@@ -79,7 +85,7 @@ class CacheTests: XCTestCase {
     }
 
     func testInMemoryCacheRemovesExpiredResponseOnLookup() throws {
-        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout)
+        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout, cleanupInterval: self.longTimeout)
         cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
         self.waitForShortTimeout()
 
@@ -88,7 +94,7 @@ class CacheTests: XCTestCase {
     }
 
     func testInMemoryCacheCleanupRemovesExpiredResponse() throws {
-        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout)
+        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout, cleanupInterval: self.longTimeout)
         cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
         XCTAssertEqual(try self.storedEntryCount(in: cache), 1)
         self.waitForShortTimeout()
