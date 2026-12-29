@@ -306,6 +306,21 @@ extension SwiftLinkPreview {
         return request
     }
 
+    // Decode a page with the charset of its response. Without a usable one, detect the encoding of the data
+    private func decodePage(_ data: Data?, response: URLResponse?) -> String? {
+        guard let data = data else { return nil }
+
+        if let charset = response?.textEncodingName,
+            let source = NSString( data: data, encoding:
+                CFStringConvertEncodingToNSStringEncoding( CFStringConvertIANACharSetNameToEncoding( charset as CFString ) ) ) {
+            return source as String
+        }
+
+        var source: NSString? = nil
+        NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &source, usedLossyConversion: nil)
+        return source as String?
+    }
+
     // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
     // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
     fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
@@ -347,23 +362,17 @@ extension SwiftLinkPreview {
                                 // The GET can be redirected even if the HEAD wasn't
                                 let pageURL = response?.url ?? url
 
-                                if let response = response, let data = data {
-                                    let encoding = response.textEncodingName.flatMap {
-                                        String.Encoding( rawValue: CFStringConvertEncodingToNSStringEncoding(
-                                                CFStringConvertIANACharSetNameToEncoding( $0 as CFString ) ) )
-                                    } ?? .utf8
-                                    // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
-                                    if let html = String( data: data, encoding: encoding )?.deleteTagByPattern( Regex.inactivePattern ) {
-                                        for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
-                                            if refreshed.count < Self.maximumRefreshes,
-                                               Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
-                                               let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
-                                               let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
-                                               let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
-                                               redirectURL != pageURL, !refreshed.contains( redirectURL ) {
-                                                self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
-                                                return
-                                            }
+                                // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
+                                if let html = self.decodePage( data, response: response )?.deleteTagByPattern( Regex.inactivePattern ) {
+                                    for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
+                                        if refreshed.count < Self.maximumRefreshes,
+                                           Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
+                                           let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
+                                           let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
+                                           let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
+                                           redirectURL != pageURL, !refreshed.contains( redirectURL ) {
+                                            self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
+                                            return
                                         }
                                     }
                                 }
@@ -465,25 +474,11 @@ extension SwiftLinkPreview {
                 return
             }
 
-            if let data = data, let encoding = httpResponse.textEncodingName,
-                let source = NSString( data: data, encoding:
-                    CFStringConvertEncodingToNSStringEncoding( CFStringConvertIANACharSetNameToEncoding( encoding as CFString ) ) ) {
-                if !cancellable.isCancelled {
-                    self.parseHtmlString(source as String, response: response, completion: completion)
-                }
-            } else {
-                // Detect the encoding of the page, without loading it again
-                var source: NSString? = nil
-                if let data = data {
-                    NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &source, usedLossyConversion: nil)
-                }
-
-                if !cancellable.isCancelled {
-                    if let source = source {
-                        self.parseHtmlString(source as String, response: response, completion: completion)
-                    } else {
-                        onError(.parseError(url.absoluteString))
-                    }
+            if !cancellable.isCancelled {
+                if let source = self.decodePage(data, response: httpResponse) {
+                    self.parseHtmlString(source, response: response, completion: completion)
+                } else {
+                    onError(.parseError(url.absoluteString))
                 }
             }
 
@@ -491,7 +486,7 @@ extension SwiftLinkPreview {
     }
 
     private func parseHtmlString(_ htmlString: String, response: Response, completion: @escaping (Response) -> Void) {
-        completion(self.performPageCrawling(self.cleanSource(htmlString), response: response))
+        completion(self.performPageCrawling(htmlString, response: response))
     }
 
     // Removing unnecessary data from the source
@@ -509,14 +504,16 @@ extension SwiftLinkPreview {
     }
 
     // Perform the page crawiling
-    private func performPageCrawling(_ htmlCode: String, response: Response) -> Response {
+    private func performPageCrawling(_ source: String, response: Response) -> Response {
+        let htmlCode = self.cleanSource(source)
         let sanitizedHtmlCode = htmlCode.deleteTagByPattern(Regex.linkPattern).extendedTrim
 
         // The other links on the page are relative to its base tag, so find that first.
         // cleanSource leaves comments that span several lines, so remove those too
         var result = self.crawlMetaBase(sanitizedHtmlCode.deleteTagByPattern(Regex.commentPattern), result: response)
 
-        result = self.crawIcon(htmlCode, result: result)
+        // cleanSource also leaves scripts that span several lines, and an icon in one isn't an icon of the page
+        result = self.crawIcon(source.deleteTagByPattern(Regex.inactivePattern), result: result)
 
         result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
 
