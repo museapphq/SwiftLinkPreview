@@ -116,13 +116,14 @@ class ImageTests: XCTestCase {
     // MARK: - Relative URLs
     // Preview a page that is served locally, so the result doesn't depend on the network
     // Refreshes and redirects are listed by the path of the page that has them
-    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", encoding: String.Encoding = .utf8, cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
 
         PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
         PageStub.refreshes = refreshes
         PageStub.redirectsOfGET = redirectsOfGET
         PageStub.contentTypeOfHEAD = contentTypeOfHEAD
         PageStub.contentTypeOfGET = contentTypeOfGET
+        PageStub.encoding = encoding
         PageStub.userAgentsOfGET = []
 
         let config = URLSessionConfiguration.ephemeral
@@ -274,6 +275,18 @@ class ImageTests: XCTestCase {
         // URL(string:) encodes a space or an accent since iOS 17, so check the encoding for older systems by itself
         XCTAssertEqual("my photo é.png?w=1&h=2#top".invalidURLCharactersEncoded, "my%20photo%20%C3%A9.png?w=1&h=2#top")
         XCTAssertEqual("my%20photo.png".invalidURLCharactersEncoded, "my%20photo.png")
+
+    }
+
+    // MARK: - Icons
+    func testIconThatIsNotActive() throws {
+
+        let icon = "<link rel=\"icon\" href=\"/favicon.ico\">"
+        let old = "<link rel='apple-touch-icon' href='/old.png'>"
+
+        for head in ["<!--\n\(old)\n-->", "<script>\nvar tag = \"\(old)\";\n</script>"] {
+            XCTAssertEqual(try previewPage(head: icon + head).icon, "https://example.com/favicon.ico", head)
+        }
 
     }
 
@@ -445,6 +458,18 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testMetaRefreshOfPageWithOtherEncoding() throws {
+
+        let head = "<meta charset=\"windows-1252\"><meta name=\"author\" content=\"René\"><meta http-equiv=\"refresh\" content=\"0; url=/next\">"
+
+        for contentType in ["text/html", "text/html; charset=windows-1252"] {
+            let result = try previewPage(head: head, contentTypeOfGET: contentType, encoding: .windowsCP1252)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next", contentType)
+        }
+
+    }
+
     func testMetaRefreshRelativeToRedirectedPage() throws {
 
         let result = try previewPage(at: "https://example.com/start", refreshes: ["/old/post": "0;url=next"], redirectsOfGET: ["/start": "https://example.com/old/post"])
@@ -491,6 +516,7 @@ private class PageStub: URLProtocol {
     static var redirectsOfGET: [String: String] = [:]
     static var contentTypeOfHEAD = "text/html"
     static var contentTypeOfGET = "text/html; charset=utf-8"
+    static var encoding = String.Encoding.utf8
     static var userAgentsOfGET: [String?] = []
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -519,7 +545,7 @@ private class PageStub: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if !isHEAD {
             let refresh = PageStub.refreshes[url.path].map { "<meta http-equiv=\"refresh\" content=\"\($0)\">" }
-            client?.urlProtocol(self, didLoad: Data((refresh ?? PageStub.html).utf8))
+            client?.urlProtocol(self, didLoad: (refresh ?? PageStub.html).data(using: PageStub.encoding)!)
         }
         client?.urlProtocolDidFinishLoading(self)
     }
