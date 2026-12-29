@@ -52,4 +52,12 @@ class BaseURLTests: XCTestCase {
                        "https://host/resource/index/assets/test.png")
     }
 
+    func testResultBaseWithSeveralImages() {
+        let images = ["second.png", "first.png", "https://cdn/third.png", "second.png", "fourth.png"]
+
+        // Every image is kept in page order, without duplicates
+        XCTAssertEqual(slp.formatImageURLs(images, base: "https://host/"),
+                       ["https://host/second.png", "https://host/first.png", "https://cdn/third.png", "https://host/fourth.png"])
+    }
+
 }

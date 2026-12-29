@@ -169,15 +169,13 @@ open class SwiftLinkPreview: NSObject {
     }
 
     func formatImageURLs(_ array: [String]?, base: String?) -> [String]? {
-        guard var array = array else { return nil }
+        guard let array = array else { return nil }
 
-        for i in 0 ..< array.count {
-            if let formatted = formatImageURL(array[0], base: base) {
-                array[i] = formatted
-            }
-        }
-
-        return Array(Set(array))
+        // Remove duplicates, but keep the images in page order
+        var seen = Set<String>()
+        return array
+            .compactMap { formatImageURL($0, base: base) }
+            .filter { seen.insert($0).inserted }
     }
 
     /*
