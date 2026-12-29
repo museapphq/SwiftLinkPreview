@@ -129,6 +129,7 @@ open class SwiftLinkPreview: NSObject {
                             result.canonicalUrl = self.extractCanonicalURL(unshortened)
 
                             self.extractInfo(response: result, cancellable: cancellable, completion: {
+                                // Only the host: the links on the page are already resolved against its own base
                                 result.baseURL = result.baseURL ?? (result.canonicalUrl?.starts(with: "http") == false ? "https://\(result.canonicalUrl!)" : result.canonicalUrl)
                                 result.title = $0.title
                                 result.description = $0.description
@@ -743,12 +744,13 @@ extension SwiftLinkPreview {
 
     }
 
-    // Make a relative URL absolute. An absolute URL is returned unchanged
+    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is returned unchanged
     fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
-        guard let base = base, URL(string: string)?.scheme == nil else { return string }
+        let encoded = string.invalidURLCharactersEncoded
+        guard let base = base, URL(string: encoded)?.scheme == nil else { return string }
 
-        return URL(string: string, relativeTo: base)?.absoluteString ?? string
+        return URL(string: encoded, relativeTo: base)?.absoluteString ?? string
 
     }
 
