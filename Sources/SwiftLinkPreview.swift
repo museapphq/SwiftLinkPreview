@@ -34,6 +34,7 @@ open class SwiftLinkPreview: NSObject {
     // MARK: - Vars
     static let titleMinimumRelevant: Int = 15
     static let decriptionMinimumRelevant: Int = 100
+    static let maximumRefreshes: Int = 10
 
     public private(set) var session: URLSession!
     public let workQueue: DispatchQueue
@@ -292,8 +293,8 @@ extension SwiftLinkPreview {
         }
     }
 
-    // Unshorten URL by following redirections. A page can refresh to itself, or to a page that refreshes back to it,
-    // so each of the refreshed URLs is only followed once
+    // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
+    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
     fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         if cancellable.isCancelled {return}
@@ -340,13 +341,13 @@ extension SwiftLinkPreview {
                                         String.Encoding( rawValue: CFStringConvertEncodingToNSStringEncoding(
                                                 CFStringConvertIANACharSetNameToEncoding( $0 as CFString ) ) )
                                     } ?? .utf8
-                                    // A refresh in a noscript tag usually goes to a page that asks to turn on scripts
-                                    if let html = String( data: data, encoding: encoding )?.deleteTagByPattern( Regex.noscriptPattern ) {
+                                    // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
+                                    if let html = String( data: data, encoding: encoding )?.deleteTagByPattern( Regex.inactivePattern ) {
                                         for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
-                                            if (meta.contains( "http-equiv=\"refresh\"" ) || meta.contains( "http-equiv='refresh'" )),
-                                               let value = Regex.pregMatchFirst( meta, regex: Regex.metaTagContentPattern, index: 2 )?.decoded.extendedTrim,
-                                               let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 )?
-                                                                         .trimmingCharacters( in: CharacterSet( charactersIn: " \"'" ) ),
+                                            if refreshed.count < Self.maximumRefreshes,
+                                               Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
+                                               let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
+                                               let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
                                                let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
                                                redirectURL != pageURL, !refreshed.contains( redirectURL ) {
                                                 self.unshortenURL( redirectURL, refreshed: refreshed.union( [pageURL, redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
@@ -356,9 +357,10 @@ extension SwiftLinkPreview {
                                     }
                                 }
 
+                                // Not pageURL: extractInfo sends other headers, so a server can redirect it to another page
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
-                                        completion( pageURL )
+                                        completion( url )
                                     }
                                 }
                             } ).resume()
@@ -582,7 +584,7 @@ extension SwiftLinkPreview {
              href: Regex.pregMatchFirst($0, regex: Regex.attributePattern("href"), index: 1))
         }
 
-        for type in ["apple-touch", "shortcut", "icon"] {
+        for type in ["apple-touch-icon", "shortcut", "icon"] {
             if let href = links.first(where: { $0.rel?.contains(type) == true })?.href {
                 result.icon = self.addImagePrefixIfNeeded(href.urlEntitiesDecoded, result: result)
                 return result

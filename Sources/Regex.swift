@@ -14,7 +14,7 @@ class Regex {
     static let openGraphImagePattern = "(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
-    static let imageTagPattern = "<img(.+?)src=\"([^\"](.+?))\"(.*?)[/]?>"
+    static let imageTagPattern = "<img((?:[^>\"]|\"[^\"]*\")+?)src=\"([^\"](.+?))\"(.*?)[/]?>"
     static let secondaryImageTagPattern = "og:image\"([^>]+?)content=\"([^\"](.+?))\"(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = "<meta(.*?)>"
@@ -27,8 +27,8 @@ class Regex {
     static let linkPattern = "<link(.*?)>"
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
-    static let noscriptPattern = "(?is)<noscript.*?</noscript>"
-    static let refreshURLPattern = "(?:^|;)\\s*url\\s*=([^;]+)"
+    static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
+    static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|.+)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
 
     // Test regular expression
