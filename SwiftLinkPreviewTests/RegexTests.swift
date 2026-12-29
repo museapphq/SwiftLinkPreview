@@ -163,8 +163,7 @@ private class EmptyFileURLProtocol: URLProtocol {
         let url = request.url!
         EmptyFileURLProtocol.requestedURLs.append(url)
 
-        // Keep this a non-text type. For text, extractInfo can load the page again with Data(contentsOf:),
-        // which ignores this stub and uses the network.
+        // Keep this a non-text type. A web page is requested once more, to look for a refresh.
         let headers = ["Content-Type": "application/octet-stream"]
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

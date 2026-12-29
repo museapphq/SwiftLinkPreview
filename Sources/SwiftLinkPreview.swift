@@ -198,10 +198,10 @@ open class SwiftLinkPreview: NSObject {
                 let firstCharIndex = absoluteString.firstIndex(of: firstChar) {
                 absoluteString = String(absoluteString[firstCharIndex ..< absoluteString.index(before: range.upperBound)])
 
-                if let decoded = absoluteString.removingPercentEncoding, !decoded.isEmpty, let newURL = URL(string: addHTTPSIfNeeded(decoded)) {
+                if let decoded = absoluteString.removingPercentEncoding, !decoded.isEmpty, let newURL = URL(string: addHTTPSIfNeeded(decoded), relativeTo: url) {
                     // A path is usually the page to go back to after a login, so only use the path of an image
                     let isPath = decoded.hasPrefix("/") && !decoded.hasPrefix("//")
-                    if !isPath || decoded.isImage() { url = newURL }
+                    if !isPath || decoded.isImage() { url = newURL.absoluteURL }
                 }
             }
 
