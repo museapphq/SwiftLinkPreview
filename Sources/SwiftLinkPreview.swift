@@ -127,9 +127,10 @@ open class SwiftLinkPreview: NSObject {
                             result.url = url
                             result.finalUrl = self.extractInURLRedirectionIfNeeded(unshortened)
                             result.canonicalUrl = self.extractCanonicalURL(unshortened)
-                            result.baseURL = result.baseURL ?? (result.canonicalUrl?.starts(with: "http") == false ? "https://\(result.canonicalUrl!)" : result.canonicalUrl)
 
                             self.extractInfo(response: result, cancellable: cancellable, completion: {
+                                // Only the host: the links on the page are already resolved against its own base
+                                result.baseURL = result.baseURL ?? (result.canonicalUrl?.starts(with: "http") == false ? "https://\(result.canonicalUrl!)" : result.canonicalUrl)
                                 result.title = $0.title
                                 result.description = $0.description
 
@@ -156,13 +157,9 @@ open class SwiftLinkPreview: NSObject {
     }
 
     private func formatImageURL(_ url: String?, base: String?) -> String? {
-        guard var url = url else { return nil }
+        guard let url = url else { return nil }
 
-        if !url.starts(with: "http"), let base = base {
-            url = "\(base)\(url)"
-        }
-
-        return url
+        return self.resolveURL(url, base: base.flatMap { URL(string: $0) })
     }
 
     func formatImageURLs(_ array: [String]?, base: String?) -> [String]? {
@@ -344,7 +341,7 @@ extension SwiftLinkPreview {
                                                let redirectString = value.split( separator: ";" )
                                                                          .first( where: { $0.lowercased().starts( with: "url=" ) } )?
                                                                          .split( separator: "=", maxSplits: 1 ).last,
-                                               let redirectURL = URL( string: self.addImagePrefixIfNeeded( String( redirectString ), url: url ) ) {
+                                               let redirectURL = URL( string: self.resolveURL( String( redirectString ), base: url ) ) {
                                                 self.unshortenURL( redirectURL, cancellable: cancellable, completion: completion, onError: onError )
                                                 return
                                             }
@@ -493,13 +490,15 @@ extension SwiftLinkPreview {
 
     // Perform the page crawiling
     private func performPageCrawling(_ htmlCode: String, response: Response) -> Response {
-        var result = self.crawIcon(htmlCode, result: response)
-
         let sanitizedHtmlCode = htmlCode.deleteTagByPattern(Regex.linkPattern).extendedTrim
 
-        result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
+        // The other links on the page are relative to its base tag, so find that first.
+        // cleanSource leaves comments that span several lines, so remove those too
+        var result = self.crawlMetaBase(sanitizedHtmlCode.deleteTagByPattern(Regex.commentPattern), result: response)
 
-        result = self.crawlMetaBase(sanitizedHtmlCode, result: result)
+        result = self.crawIcon(htmlCode, result: result)
+
+        result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
 
         var otherResponse = self.crawlTitle(sanitizedHtmlCode, result: result)
 
@@ -633,7 +632,7 @@ extension SwiftLinkPreview {
 
         var result = result
 
-        if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 2).first {
+        if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 1).first {
             result.set(base, for: .baseURL)
         }
 
@@ -693,8 +692,9 @@ extension SwiftLinkPreview {
                 // Should look for <meta property="og:image" content=""/> first instead of <img/> tag.
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    result.images = values
-                    result.image = values.first
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0, result: result) }
+                    result.images = imgs
+                    result.image = imgs.first
                 } else {
                     // If no OpenGraph image found pick any from <img/> tag to show.
                     let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2)
@@ -709,8 +709,9 @@ extension SwiftLinkPreview {
         } else {
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    result.images = values
-                    result.image = values.first
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0, result: result) }
+                    result.images = imgs
+                    result.image = imgs.first
                 }
                 else{
                     result.images = [self.addImagePrefixIfNeeded(mainImage ?? String(), result: result)]
@@ -735,50 +736,27 @@ extension SwiftLinkPreview {
         return (htmlCode, result)
     }
 
-    // Add prefix image if needed
-    fileprivate func addImagePrefixIfNeeded(_ image: String, url: URL) -> String {
-        addImagePrefixIfNeeded( image, canonicalUrl: self.extractCanonicalURL( url ), finalUrl: self.extractInURLRedirectionIfNeeded( url ).absoluteString )
-    }
-
+    // Resolve a link on the page against the page's base tag, or against the page itself if it has none
     fileprivate func addImagePrefixIfNeeded(_ image: String, result: Response) -> String {
-        addImagePrefixIfNeeded( image, canonicalUrl: result.canonicalUrl, finalUrl: result.finalUrl?.absoluteString )
-    }
 
-    fileprivate func addImagePrefixIfNeeded(_ image: String, canonicalUrl: String?, finalUrl: String?) -> String {
-        var image = image
+        let base = result.baseURL.flatMap { URL(string: $0.trim.invalidURLCharactersEncoded, relativeTo: result.finalUrl) } ?? result.finalUrl
 
-        // TODO: account for HTML <base>
-        if let canonicalUrl = canonicalUrl, let finalUrl = finalUrl, let proto = finalUrl.split(separator: ":").first {
-            if image.hasPrefix("/") {
-                if image.hasPrefix("//") {
-                    // image url is //domain/path
-                    image = proto + ":" + image
-                } else {
-                    // image url is /path relative to base url
-                    image = proto + "://" + canonicalUrl + image
-                }
-            } else if !image.contains("://") {
-                // image is relative to request url
-                let requestUrl = removeSuffixIfNeeded(finalUrl)
-                if requestUrl.hasSuffix("/") {
-                    image = requestUrl + image
-                } else {
-                    image = (requestUrl as NSString).deletingLastPathComponent + "/" + image
-                }
-            }
-        }
-
-        return image
+        return self.resolveURL(image, base: base?.absoluteURL)
 
     }
 
-    private func removeSuffixIfNeeded(_ image: String) -> String {
+    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is only trimmed
+    fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
-        var image = image
+        let string = string.trim
+        guard let base = base else { return string }
 
-        if let index = image.firstIndex(of: "?") { image = String(image[..<index]) }
+        let encoded = string.invalidURLCharactersEncoded
+        guard URL(string: encoded)?.scheme == nil else { return string }
 
-        return image
+        // A colon in the first part of a path, like "12:30.jpg", is only allowed after "./"
+        let url = URL(string: encoded, relativeTo: base) ?? URL(string: "./" + encoded, relativeTo: base)
+        return url?.absoluteString ?? string
 
     }
 

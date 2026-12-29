@@ -97,6 +97,18 @@ extension String {
 
     }
 
+    // Percent-encode the characters that aren't allowed in a relative URL, but keep its valid percent escapes.
+    // URL(string:) can't be left to do this. Before iOS 17 it returns nil, and since then it can encode the valid
+    // escapes a second time: "my%20photo[1].png" becomes "my%2520photo%5B1%5D.png"
+    var invalidURLCharactersEncoded: String {
+
+        // The fragment set has every character that is allowed in a path, query or fragment
+        let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "#%"))
+        let escaped = self.replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+        return escaped.addingPercentEncoding(withAllowedCharacters: allowed) ?? self
+
+    }
+
     // Check if url is an image
     func isImage() -> Bool {
 
