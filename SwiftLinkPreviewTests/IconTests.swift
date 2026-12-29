@@ -82,6 +82,16 @@ class IconTests: XCTestCase {
         XCTAssertEqual(icon("<link rel=\"apple-touch-startup-image\" href=\"/splash.png\">" + link), "https://example.com/favicon.ico")
     }
 
+    func testLinkWithoutUsableHref() {
+        let link = "<link rel=\"shortcut icon\" href=\"/favicon.ico\">"
+
+        XCTAssertEqual(icon("<link rel='shortcut icon' href=''>" + link), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link rel=\"shortcut icon\">" + link), "https://example.com/favicon.ico")
+
+        // The link pattern stops at the first ">", so this href is incomplete
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text>A</text></svg>\"><link rel=\"icon\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+    }
+
     func testLinkWithOtherQuotes() {
         XCTAssertEqual(icon("<link rel='icon' href='/favicon.ico'>"), "https://example.com/favicon.ico")
         XCTAssertEqual(icon("<link rel=icon href=/favicon.ico>"), "https://example.com/favicon.ico")

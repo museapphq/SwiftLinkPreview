@@ -116,16 +116,18 @@ class ImageTests: XCTestCase {
     // MARK: - Relative URLs
     // Preview a page that is served locally, so the result doesn't depend on the network
     // Refreshes and redirects are listed by the path of the page that has them
-    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
 
         PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
         PageStub.refreshes = refreshes
         PageStub.redirectsOfGET = redirectsOfGET
         PageStub.contentTypeOfHEAD = contentTypeOfHEAD
+        PageStub.contentTypeOfGET = contentTypeOfGET
+        PageStub.userAgentsOfGET = []
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PageStub.self]
-        let slp = SwiftLinkPreview(sessionConfig: config)
+        let slp = SwiftLinkPreview(sessionConfig: config, cache: cache)
 
         var response: Response?
         let finished = expectation(description: "Preview of \(url)")
@@ -318,6 +320,7 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(body: "<img srcset=\"/a.png 2x\"><iframe src=\"/widget\"></iframe><img src=\"/b.png\">").image, "https://example.com/b.png")
 
         XCTAssertEqual(try previewPage(body: "<img alt=\"1 > 0\" src=\"/a.png\">").image, "https://example.com/a.png")
+        XCTAssertEqual(try previewPage(body: "<img alt='27\" monitor' src=\"/a.png\">").image, "https://example.com/a.png")
         XCTAssertEqual(try previewPage(body: "<img class=\"lazy\" data-src=\"/a.png\">").image, "https://example.com/a.png")
 
     }
@@ -361,6 +364,56 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testMetaRefreshToURLWithAnotherURLInQuery() throws {
+
+        let result = try previewPage(refreshes: ["/blog/post": "0; url=/login?return_url=%2Fmembers%2Fpost"])
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/login?return_url=%2Fmembers%2Fpost")
+
+    }
+
+    func testEveryGETHasTheSameUserAgent() throws {
+
+        // A server can send another page to a browser that it doesn't know
+        _ = try previewPage()
+
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
+        XCTAssertEqual(Set(PageStub.userAgentsOfGET).count, 1)
+
+    }
+
+    func testPageWithoutCharset() throws {
+
+        let result = try previewPage(head: openGraphImage("a.png"), redirectsOfGET: ["/blog/post": "https://example.com/new/post"], contentTypeOfGET: "text/html")
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.com/new/a.png")
+
+    }
+
+    func testCachedResponseHasTheRequestedURL() throws {
+
+        let cache = InMemoryCache()
+        let refreshes = ["/old/post": "0; url=/next", "/other/post": "0; url=/next"]
+
+        // The second page is cached because the first one refreshes to it, and the third one refreshes to it too
+        for url in ["https://example.com/old/post", "https://example.com/next", "https://example.com/other/post"] {
+            let result = try previewPage(at: url, refreshes: refreshes, cache: cache)
+
+            XCTAssertEqual(result.url?.absoluteString, url)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next")
+        }
+
+    }
+
+    func testMetaRefreshWithoutURL() throws {
+
+        for content in ["30", "0; url=", "0; url=''"] {
+            XCTAssertEqual(try previewPage(refreshes: ["/blog/post": content]).finalUrl?.absoluteString, "https://example.com/blog/post", content)
+        }
+
+    }
+
     func testMetaRefresh() throws {
 
         for content in ["0;url=/next/post", "0; url=/next/post", "0; URL='/next/post'", "0; url = /next/post"] {
@@ -388,6 +441,8 @@ class ImageTests: XCTestCase {
             XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next;id=1?a=1&b=2&copy=3", content)
         }
 
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0;url=/shop/👕-sale"]).finalUrl?.absoluteString, "https://example.com/shop/%F0%9F%91%95-sale")
+
     }
 
     func testMetaRefreshRelativeToRedirectedPage() throws {
@@ -402,7 +457,7 @@ class ImageTests: XCTestCase {
 
         // A page that reloads itself, and two pages that refresh to each other
         XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "300;url=/blog/post"]).finalUrl?.absoluteString, "https://example.com/blog/post")
-        XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"]).finalUrl?.absoluteString, "https://example.com/b")
+        XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"]).finalUrl?.absoluteString, "https://example.com/a")
 
     }
 
@@ -411,7 +466,7 @@ class ImageTests: XCTestCase {
         // Every page refreshes to a new URL: /blog/wait/post, /blog/wait/wait/post, ...
         let result = try previewPage(head: "<meta http-equiv=\"refresh\" content=\"0;url=wait/post\">")
 
-        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/" + String(repeating: "wait/", count: 10) + "post")
 
     }
 
@@ -435,6 +490,8 @@ private class PageStub: URLProtocol {
     static var refreshes: [String: String] = [:]
     static var redirectsOfGET: [String: String] = [:]
     static var contentTypeOfHEAD = "text/html"
+    static var contentTypeOfGET = "text/html; charset=utf-8"
+    static var userAgentsOfGET: [String?] = []
 
     override class func canInit(with request: URLRequest) -> Bool {
         return true
@@ -455,8 +512,10 @@ private class PageStub: URLProtocol {
             return
         }
 
-        let contentType = isHEAD ? PageStub.contentTypeOfHEAD : "text/html"
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType + "; charset=utf-8"])!
+        if !isHEAD { PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent")) }
+
+        let contentType = isHEAD ? PageStub.contentTypeOfHEAD : PageStub.contentTypeOfGET
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if !isHEAD {
             let refresh = PageStub.refreshes[url.path].map { "<meta http-equiv=\"refresh\" content=\"\($0)\">" }
