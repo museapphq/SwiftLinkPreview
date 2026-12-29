@@ -89,12 +89,19 @@ class RegexTests: XCTestCase {
 
     func testRedirectionToOtherSchemeIsNotRequested() {
 
-        let result = previewWithoutNetwork("https://www.example.com/?url=ftp://www.example.org/page")
+        for link in [
+            "https://www.example.com/?url=ftp://www.example.org/page",
+            "https://www.example.com/?url=mailto%3Ahelp%40example.org",
+            "https://www.example.com/?url=tel%3A%2B15551234567"
+        ] {
 
-        XCTAssertEqual(result.requestedURLs, ["https://www.example.com/?url=ftp://www.example.org/page"])
+            let result = previewWithoutNetwork(link)
 
-        guard case .invalidURL? = result.error else {
-            return XCTFail("Expected invalidURL, got \(String(describing: result.error))")
+            XCTAssertEqual(result.requestedURLs, [link])
+
+            if case .invalidURL? = result.error { continue }
+            XCTFail("Expected invalidURL for \(link), got \(String(describing: result.error))")
+
         }
 
     }
