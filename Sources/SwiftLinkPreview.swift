@@ -512,8 +512,9 @@ extension SwiftLinkPreview {
         // cleanSource leaves comments that span several lines, so remove those too
         var result = self.crawlMetaBase(sanitizedHtmlCode.deleteTagByPattern(Regex.commentPattern), result: response)
 
-        // cleanSource also leaves scripts that span several lines, and an icon in one isn't an icon of the page
-        result = self.crawIcon(source.deleteTagByPattern(Regex.inactivePattern), result: result)
+        // cleanSource also leaves scripts that span several lines, and an icon in one isn't an icon of the page.
+        // Remove those first, because cleanSource removes the opening tags that mark them
+        result = self.crawIcon(self.cleanSource(source.deleteTagByPattern(Regex.inactivePattern)), result: result)
 
         result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
 
