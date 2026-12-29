@@ -292,8 +292,9 @@ extension SwiftLinkPreview {
         }
     }
 
-    // Unshorten URL by following redirections
-    fileprivate func unshortenURL(_ url: URL, cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // Unshorten URL by following redirections. A page can refresh to itself, or to a page that refreshes back to it,
+    // so each of the refreshed URLs is only followed once
+    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         if cancellable.isCancelled {return}
 
@@ -339,15 +340,16 @@ extension SwiftLinkPreview {
                                         String.Encoding( rawValue: CFStringConvertEncodingToNSStringEncoding(
                                                 CFStringConvertIANACharSetNameToEncoding( $0 as CFString ) ) )
                                     } ?? .utf8
-                                    if let html = String( data: data, encoding: encoding ) {
+                                    // A refresh in a noscript tag usually goes to a page that asks to turn on scripts
+                                    if let html = String( data: data, encoding: encoding )?.deleteTagByPattern( Regex.noscriptPattern ) {
                                         for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
                                             if (meta.contains( "http-equiv=\"refresh\"" ) || meta.contains( "http-equiv='refresh'" )),
                                                let value = Regex.pregMatchFirst( meta, regex: Regex.metaTagContentPattern, index: 2 )?.decoded.extendedTrim,
-                                               let redirectString = value.split( separator: ";" )
-                                                                         .first( where: { $0.lowercased().starts( with: "url=" ) } )?
-                                                                         .split( separator: "=", maxSplits: 1 ).last,
-                                               let redirectURL = URL( string: self.resolveURL( String( redirectString ), base: pageURL ) ) {
-                                                self.unshortenURL( redirectURL, cancellable: cancellable, completion: completion, onError: onError )
+                                               let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 )?
+                                                                         .trimmingCharacters( in: CharacterSet( charactersIn: " \"'" ) ),
+                                               let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
+                                               redirectURL != pageURL, !refreshed.contains( redirectURL ) {
+                                                self.unshortenURL( redirectURL, refreshed: refreshed.union( [pageURL, redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
                                                 return
                                             }
                                         }
@@ -372,7 +374,7 @@ extension SwiftLinkPreview {
                     } else {
                         strongTask?.cancel()
                         strongTask = nil
-                        self.unshortenURL(finalResult, cancellable: cancellable, completion: completion, onError: onError)
+                        self.unshortenURL(finalResult, refreshed: refreshed, cancellable: cancellable, completion: completion, onError: onError)
                     }
                 } else {
                     self.workQueue.async {

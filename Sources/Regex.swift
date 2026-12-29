@@ -27,6 +27,8 @@ class Regex {
     static let linkPattern = "<link(.*?)>"
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
+    static let noscriptPattern = "(?is)<noscript.*?</noscript>"
+    static let refreshURLPattern = "(?:^|;)\\s*url\\s*=([^;]+)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
 
     // Test regular expression
