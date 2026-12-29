@@ -71,7 +71,7 @@ class TitleTests: XCTestCase {
             XCTAssertTrue(text.isPlainText, text.debugDescription)
         }
 
-        for text in ["A&B", "a<b", "A\u{1F}B", "A\u{7F}B", "é"] {
+        for text in ["A&B", "a<b", "A\tB", "A\nB", "A\u{1F}B", "A\u{7F}B", "é"] {
             XCTAssertFalse(text.isPlainText, text.debugDescription)
         }
 
