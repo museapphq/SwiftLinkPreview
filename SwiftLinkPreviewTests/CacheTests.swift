@@ -64,4 +64,49 @@ class CacheTests: XCTestCase {
         XCTAssertNil(reloadedCache.slp_getCachedResponse(url: self.url))
     }
 
+    // MARK: - InMemoryCache
+    // Counts the stored entries directly, because a lookup would hide an expired entry that is still stored.
+    func storedEntryCount(in cache: InMemoryCache) throws -> Int {
+        let entries = try XCTUnwrap(Mirror(reflecting: cache).descendant("cache"))
+        return Mirror(reflecting: entries).children.count
+    }
+
+    func testInMemoryCacheReturnsUnexpiredResponse() {
+        let cache = InMemoryCache(invalidationTimeout: self.longTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+
+        XCTAssertEqual(cache.slp_getCachedResponse(url: self.url)?.title, "Article")
+    }
+
+    func testInMemoryCacheRemovesExpiredResponseOnLookup() throws {
+        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+        self.waitForShortTimeout()
+
+        XCTAssertNil(cache.slp_getCachedResponse(url: self.url))
+        XCTAssertEqual(try self.storedEntryCount(in: cache), 0)
+    }
+
+    func testInMemoryCacheCleanupRemovesExpiredResponse() throws {
+        let cache = InMemoryCache(invalidationTimeout: self.shortTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+        XCTAssertEqual(try self.storedEntryCount(in: cache), 1)
+        self.waitForShortTimeout()
+
+        cache.cleanup()
+
+        // Cleanup runs asynchronously on the cache's serial queue, so looking up another URL waits for it to finish.
+        XCTAssertNil(cache.slp_getCachedResponse(url: "https://example.com/other"))
+        XCTAssertEqual(try self.storedEntryCount(in: cache), 0)
+    }
+
+    func testInMemoryCacheCleanupKeepsUnexpiredResponse() {
+        let cache = InMemoryCache(invalidationTimeout: self.longTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+
+        cache.cleanup()
+
+        XCTAssertEqual(cache.slp_getCachedResponse(url: self.url)?.title, "Article")
+    }
+
 }
