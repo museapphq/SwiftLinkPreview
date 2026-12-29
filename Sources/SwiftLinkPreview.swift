@@ -129,6 +129,8 @@ open class SwiftLinkPreview: NSObject {
                             result.canonicalUrl = self.extractCanonicalURL(unshortened)
 
                             self.extractInfo(response: result, cancellable: cancellable, completion: {
+                                result.finalUrl = $0.finalUrl
+                                result.canonicalUrl = $0.canonicalUrl
                                 // Only the host: the links on the page are already resolved against its own base
                                 result.baseURL = result.baseURL ?? (result.canonicalUrl?.starts(with: "http") == false ? "https://\(result.canonicalUrl!)" : result.canonicalUrl)
                                 result.title = $0.title
@@ -329,6 +331,9 @@ extension SwiftLinkPreview {
                                     return
                                 }
 
+                                // The GET can be redirected even if the HEAD wasn't
+                                let pageURL = response?.url ?? url
+
                                 if let response = response, let data = data {
                                     let encoding = response.textEncodingName.flatMap {
                                         String.Encoding( rawValue: CFStringConvertEncodingToNSStringEncoding(
@@ -341,7 +346,7 @@ extension SwiftLinkPreview {
                                                let redirectString = value.split( separator: ";" )
                                                                          .first( where: { $0.lowercased().starts( with: "url=" ) } )?
                                                                          .split( separator: "=", maxSplits: 1 ).last,
-                                               let redirectURL = URL( string: self.resolveURL( String( redirectString ), base: url ) ) {
+                                               let redirectURL = URL( string: self.resolveURL( String( redirectString ), base: pageURL ) ) {
                                                 self.unshortenURL( redirectURL, cancellable: cancellable, completion: completion, onError: onError )
                                                 return
                                             }
@@ -351,7 +356,7 @@ extension SwiftLinkPreview {
 
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
-                                        completion( url )
+                                        completion( pageURL )
                                     }
                                 }
                             } ).resume()
@@ -427,6 +432,13 @@ extension SwiftLinkPreview {
             guard let httpResponse = urlResponse as? HTTPURLResponse else {
                 onError(.nonHttpResponse)
                 return
+            }
+
+            // The links on the page are relative to the URL it was served from, which is another one if the GET was redirected
+            var response = response
+            if let pageURL = httpResponse.url, pageURL != url {
+                response.finalUrl = pageURL
+                response.canonicalUrl = self.extractCanonicalURL(pageURL)
             }
 
             let contentType = httpResponse.value(forHTTPHeaderField: "content-type") ?? "text/plain"
