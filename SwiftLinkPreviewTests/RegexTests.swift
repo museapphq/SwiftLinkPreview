@@ -30,6 +30,32 @@ class RegexTests: XCTestCase {
 
     }
 
+    func testExplicitSchemeIsKept() {
+
+        XCTAssertEqual(slp.extractURL(text: "aaa http://www.example.com aaa")?.absoluteString, "http://www.example.com")
+        XCTAssertEqual(slp.extractURL(text: "aaa someone@example.com aaa")?.absoluteString, "mailto:someone@example.com")
+
+    }
+
+    func testRedirectionWithoutSchemeUsesHTTPS() {
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EmptyFileURLProtocol.self]
+        let slp = SwiftLinkPreview(sessionConfig: config)
+
+        EmptyFileURLProtocol.requestedURLs = []
+
+        // The preview ends with an error, because the file isn't a web page. Only the requested URL matters here.
+        let finished = expectation(description: "The preview finished")
+        slp.preview("https://www.example.com/?url=www.example.org/page",
+                    onSuccess: { _ in finished.fulfill() },
+                    onError: { _ in finished.fulfill() })
+        wait(for: [finished], timeout: 30)
+
+        XCTAssertEqual(EmptyFileURLProtocol.requestedURLs.last?.absoluteString, "https://www.example.org/page")
+
+    }
+
     func testCanonicalURL() {
 
         for url in URLs.bunch {
@@ -45,5 +71,32 @@ class RegexTests: XCTestCase {
         }
 
     }
+
+}
+
+// Answers every request with an empty file instead of using the network, and records the requested URLs
+private class EmptyFileURLProtocol: URLProtocol {
+
+    static var requestedURLs: [URL] = []
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        return true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        return request
+    }
+
+    override func startLoading() {
+        let url = request.url!
+        EmptyFileURLProtocol.requestedURLs.append(url)
+
+        let headers = ["Content-Type": "application/octet-stream"]
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 
 }
