@@ -258,7 +258,7 @@ open class SwiftLinkPreview: NSObject {
 // Extraction functions
 extension SwiftLinkPreview {
 
-    // Extract first URL from text
+    // Extract first URL from text. A web link typed without a scheme gets https.
     open func extractURL(text: String) -> URL? {
         do {
             let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
@@ -267,7 +267,8 @@ extension SwiftLinkPreview {
 
             guard let match = matches.first(where: { $0.url != nil }), let url = match.url else { return nil }
 
-            // NSDataDetector fills in a missing scheme with http or https, depending on the OS version. Always use https.
+            // For a web link without a scheme, NSDataDetector fills in http or https, depending on the OS version.
+            // Change http to https, unless http:// was typed.
             let typedLink = (text as NSString).substring(with: match.range).lowercased()
             if url.scheme == "http", !typedLink.hasPrefix("http://") {
                 var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
