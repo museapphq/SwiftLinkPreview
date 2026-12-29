@@ -14,8 +14,8 @@ class Regex {
     static let openGraphImagePattern = "(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
-    static let imageTagPattern = "<img(.+?)src=\"([^\"](.+?))\"(.+?)[/]?>"
-    static let secondaryImageTagPattern = "og:image\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=\"([^\"](.+?))\"(.*?)[/]?>"
+    static let secondaryImageTagPattern = "og:image\"([^>]+?)content=\"([^\"](.+?))\"(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = "<meta(.*?)>"
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
@@ -27,7 +27,8 @@ class Regex {
     static let linkPattern = "<link(.*?)>"
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
-    static let hrefPattern = ".*href=\"(.*?)\".*"
+    static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
+    static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
 
     // Test regular expression
@@ -95,10 +96,13 @@ class Regex {
     // Extract matches from string
     static func stringMatches(_ results: [NSTextCheckingResult], text: String, index: Int = 0) -> [String] {
 
+        // The ranges count UTF-16 code units, like NSString does
+        let text = text as NSString
+
         return results.map {
             let range = $0.range(at: index)
-            if text.count >= range.location + range.length {
-                return (text as NSString).substring(with: range)
+            if text.length >= range.location + range.length {
+                return text.substring(with: range)
             } else {
                 return ""
             }
@@ -110,6 +114,14 @@ class Regex {
     static func tagPattern(_ tag: String) -> String {
 
         return "<" + tag + "([^>]*?)>([^<>]*?)</" + tag + ">"
+
+    }
+
+    // Return attribute pattern. The value can have double quotes, single quotes or no quotes.
+    // A value without its closing quote doesn't match, because the tag was cut off at a ">" in that value
+    static func attributePattern(_ attribute: String) -> String {
+
+        return "\\s" + attribute + "\\s*=\\s*[\"']?((?<=\")[^\"]*(?=\")|(?<=')[^']*(?=')|(?<![\"'])[^\\s\"'>]+)"
 
     }
 
