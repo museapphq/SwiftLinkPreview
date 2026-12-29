@@ -563,18 +563,15 @@ extension SwiftLinkPreview {
     internal func crawIcon(_ htmlCode: String, result: Response) -> Response {
         var result = result
 
-        let metatags = Regex.pregMatchAll(htmlCode, regex: Regex.linkPattern, index: 1)
+        let links = Regex.pregMatchAll(htmlCode, regex: Regex.linkPattern, index: 1).map {
+            (rel: Regex.pregMatchFirst($0, regex: Regex.attributePattern("rel"), index: 1)?.lowercased(),
+             href: Regex.pregMatchFirst($0, regex: Regex.attributePattern("href"), index: 1))
+        }
 
-        let filters = [ { (link: String) -> Bool in link.range(of: "apple-touch") != nil }, { (link: String) -> Bool in link.range(of: "shortcut") != nil }, { (link: String) -> Bool in link.range(of: "icon") != nil }
-        ]
-
-        for filter in filters {
-            if let first = metatags.filter(filter).first {
-                let matches = Regex.pregMatchAll(first, regex: Regex.hrefPattern, index: 1)
-                if let val = matches.first {
-                    result.icon = self.addImagePrefixIfNeeded(val.replace("\"", with: ""), result: result)
-                    return result
-                }
+        for type in ["apple-touch", "shortcut", "icon"] {
+            if let href = links.first(where: { $0.rel?.contains(type) == true })?.href {
+                result.icon = self.addImagePrefixIfNeeded(href, result: result)
+                return result
             }
         }
 

@@ -27,7 +27,6 @@ class Regex {
     static let linkPattern = "<link(.*?)>"
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
-    static let hrefPattern = ".*href=\"(.*?)\".*"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
 
     // Test regular expression
@@ -110,6 +109,13 @@ class Regex {
     static func tagPattern(_ tag: String) -> String {
 
         return "<" + tag + "([^>]*?)>([^<>]*?)</" + tag + ">"
+
+    }
+
+    // Return attribute pattern. The value can have double quotes, single quotes or no quotes
+    static func attributePattern(_ attribute: String) -> String {
+
+        return "\\s" + attribute + "\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
 
     }
 
