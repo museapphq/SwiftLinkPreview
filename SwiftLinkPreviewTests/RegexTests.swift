@@ -87,6 +87,61 @@ class RegexTests: XCTestCase {
 
     }
 
+    func testRedirectionKeepsFragmentAndIgnoresOtherParameters() {
+
+        for (link, expected) in [
+            ("https://www.example.com/404?url=http%3A%2F%2Fwww.example.org%2Fpage#specs", "http://www.example.org/page#specs"),
+            ("https://www.example.com/404?a=1&url=http%3A%2F%2Fwww.example.org%2Fpage&b=2", "http://www.example.org/page"),
+            // Only the first target is used
+            ("https://www.example.com/404?url=http%3A%2F%2Fwww.example.org%2Fpage&url=http%3A%2F%2Fwww.example.net%2F", "http://www.example.org/page")
+        ] {
+
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, expected])
+
+        }
+
+    }
+
+    func testParameterWithLongerNameIsNotARedirection() {
+
+        // A login page has the page to go back to in its query
+        for link in [
+            "https://www.example.com/login?return_url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/login?a=1&return_url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/share?imageurl=https%3A%2F%2Fwww.example.org%2Fphoto.png"
+        ] {
+
+            let result = previewWithoutNetwork(link)
+
+            XCTAssertEqual(Set(result.requestedURLs), [link])
+            XCTAssertNil(result.response?.image, link)
+
+        }
+
+    }
+
+    func testRedirectionAfterParameterWithLongerName() {
+
+        let link = "https://www.example.com/login?return_url=%2Faccount&url=https%3A%2F%2Fwww.example.org%2Fpage"
+
+        XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, "https://www.example.org/page"])
+
+    }
+
+    func testRedirectionOutsideTheQueryIsIgnored() {
+
+        for link in [
+            "https://www.example.com/url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page#url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page#?url=https%3A%2F%2Fwww.example.org%2Fpage"
+        ] {
+
+            XCTAssertEqual(Set(previewWithoutNetwork(link).requestedURLs), [link])
+
+        }
+
+    }
+
     func testRedirectionToOtherSchemeIsNotRequested() {
 
         for link in [
