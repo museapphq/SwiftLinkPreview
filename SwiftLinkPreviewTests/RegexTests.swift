@@ -16,13 +16,7 @@ class RegexTests: XCTestCase {
     let slp = SwiftLinkPreview()
 
     // MARK: - Functions
-    func testURL() throws {
-
-        // NSDataDetector picks the scheme when the text has none: we saw http on iOS 26.5 and 27.0, https on iOS 27.2
-        let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        let bareLink = "www.example.com"
-        let bareLinkMatch = detector.firstMatch(in: bareLink, options: [], range: NSRange(location: 0, length: bareLink.utf16.count))
-        let defaultScheme = try XCTUnwrap(bareLinkMatch?.url?.scheme)
+    func testURL() {
 
         for url in URLs.bunch {
 
@@ -30,10 +24,7 @@ class RegexTests: XCTestCase {
 
             // print(extracted?.absoluteString, url[1])
 
-            let hasScheme = url[0].contains("://")
-            let expected = hasScheme ? url[1] : url[1].replace("http://", with: "\(defaultScheme)://")
-
-            XCTAssertEqual(extracted?.absoluteString, expected)
+            XCTAssertEqual(extracted?.absoluteString, url[1])
 
         }
 
