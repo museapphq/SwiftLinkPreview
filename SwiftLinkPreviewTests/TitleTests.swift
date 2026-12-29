@@ -64,4 +64,15 @@ class TitleTests: XCTestCase {
 
     }
 
+    // MARK: - Decoding
+    func testPlainTextSkipsTheHTMLImporterAndMarkupStillDecodes() {
+
+        // The importer collapses repeated spaces
+        XCTAssertEqual("Two  spaces".decoded, "Two  spaces")
+
+        XCTAssertEqual("A  &amp;  B".decoded.extendedTrim, "A & B")
+        XCTAssertEqual("<b>Title</b>".decoded.extendedTrim, "Title")
+
+    }
+
 }
