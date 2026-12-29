@@ -18,22 +18,35 @@ class HugeTests: XCTestCase {
     // MARK: - Huge
     func testHuge() {
 
-        do {
+        let expectedTitle = "The front page of a huge website"
+        let expectedDescription = String(repeating: "A paragraph that is long enough to be a description. ", count: 3).trim
 
-            // Get reddit.com because it contains a huge HTML
-            let source = try String(contentsOf: URL(string: "https://reddit.com")!).extendedTrim
+        // Build the page locally, so the result doesn't depend on the network or on what a live site serves
+        let source = """
+            <html><body>
+            \(self.filler(rows: 1000))
+            <p>Log in</p>
+            <p>\(expectedTitle)</p>
+            <p>\(expectedDescription)</p>
+            \(self.filler(rows: 9000))
+            </body></html>
+            """.extendedTrim
 
-            let title = self.slp.crawlCode(source, minimum: SwiftLinkPreview.titleMinimumRelevant)
-            let description = self.slp.crawlCode(source, minimum: SwiftLinkPreview.decriptionMinimumRelevant)
+        // Regex.pregMatchAll only searches the start of a page longer than 300,000 characters
+        XCTAssertGreaterThan(source.count, 300000)
 
-            XCTAssert(!title.trim.isEmpty)
-            XCTAssert(!description.trim.isEmpty)
+        let title = self.slp.crawlCode(source, minimum: SwiftLinkPreview.titleMinimumRelevant)
+        let description = self.slp.crawlCode(source, minimum: SwiftLinkPreview.decriptionMinimumRelevant)
 
-        } catch let err as NSError {
+        XCTAssertEqual(title, expectedTitle)
+        XCTAssertEqual(description, expectedDescription)
 
-            print("\(err)")
+    }
 
-        }
+    // Markup without any paragraphs, to make the page huge
+    private func filler(rows: Int) -> String {
+
+        return (0 ..< rows).map { "<div class=\"row\"><a href=\"/item/\($0)\">Item \($0)</a></div>" }.joined(separator: "\n")
 
     }
 
