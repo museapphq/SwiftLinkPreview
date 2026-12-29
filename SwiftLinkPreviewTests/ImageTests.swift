@@ -290,6 +290,15 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testIconAfterLongStyles() throws {
+
+        // Longer than the part of a page that Regex.pregMatchAll searches
+        let styles = "<style>" + String(repeating: "a{b:c}", count: 60_000) + "</style>"
+
+        XCTAssertEqual(try previewPage(head: styles + "<link rel=\"icon\" href=\"/favicon.ico\">").icon, "https://example.com/favicon.ico")
+
+    }
+
     // MARK: - HTML entities
     func testImageWithEntitiesInURL() throws {
 
