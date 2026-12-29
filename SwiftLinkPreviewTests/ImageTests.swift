@@ -113,4 +113,123 @@ class ImageTests: XCTestCase {
         }
     }
 
+    // MARK: - Relative URLs
+    // Preview a page that is served locally, so the result doesn't depend on the network
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+
+        PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PageStub.self]
+        let slp = SwiftLinkPreview(sessionConfig: config)
+
+        var response: Response?
+        let finished = expectation(description: "Preview of \(url)")
+        slp.preview(url, onSuccess: {
+            response = $0
+            finished.fulfill()
+        }, onError: {
+            XCTFail("\($0)", file: file, line: line)
+            finished.fulfill()
+        })
+        wait(for: [finished], timeout: 30)
+
+        return try XCTUnwrap(response, file: file, line: line)
+
+    }
+
+    private func openGraphImage(_ url: String) -> String {
+
+        return "<meta property=\"og:image\" content=\"\(url)\" />"
+
+    }
+
+    func testOpenGraphImageWithoutScheme() throws {
+
+        let result = try previewPage(head: openGraphImage("//cdn.example.org/photo.png"))
+
+        XCTAssertEqual(result.image, "https://cdn.example.org/photo.png")
+        XCTAssertEqual(result.images, ["https://cdn.example.org/photo.png"])
+
+    }
+
+    func testOpenGraphImageRelativeToPage() throws {
+
+        let result = try previewPage(head: openGraphImage("images/a.png"))
+
+        XCTAssertEqual(result.image, "https://example.com/blog/images/a.png")
+        XCTAssertEqual(result.images, ["https://example.com/blog/images/a.png"])
+
+    }
+
+    func testOpenGraphImageRelativeToHost() throws {
+
+        let result = try previewPage(head: openGraphImage("/a.png"))
+
+        XCTAssertEqual(result.image, "https://example.com/a.png")
+
+    }
+
+    func testOpenGraphImageWithAbsoluteURL() throws {
+
+        let result = try previewPage(head: openGraphImage("https://cdn.example.org/photo.png?w=1&h=2"))
+
+        XCTAssertEqual(result.image, "https://cdn.example.org/photo.png?w=1&h=2")
+
+    }
+
+    func testImageTagRelativeToPage() throws {
+
+        let image = "<img class=\"a\" src=\"images/a.png\" alt=\"\">"
+
+        XCTAssertEqual(try previewPage(body: image).image, "https://example.com/blog/images/a.png")
+        XCTAssertEqual(try previewPage(at: "https://example.com", body: image).image, "https://example.com/images/a.png")
+
+    }
+
+    func testImagesWithBaseTag() throws {
+
+        let base = "<base href=\"https://host/resource/index/\" target=\"_self\">"
+
+        XCTAssertEqual(try previewPage(head: base + openGraphImage("/a.png")).image, "https://host/a.png")
+        XCTAssertEqual(try previewPage(head: base + openGraphImage("a.png")).image, "https://host/resource/index/a.png")
+        XCTAssertEqual(try previewPage(head: base, body: "<img class=\"a\" src=\"a.png\" alt=\"\">").image, "https://host/resource/index/a.png")
+        XCTAssertEqual(try previewPage(head: base + "<link rel=\"icon\" href=\"icon.png\">").icon, "https://host/resource/index/icon.png")
+
+    }
+
+    func testImageWithBaseTagWithoutHref() throws {
+
+        // The href of a later tag isn't the base of the page
+        let result = try previewPage(head: "<base target=\"_blank\">" + openGraphImage("a.png"), body: "<a href=\"/other/page/\" class=\"a\">Other</a>")
+
+        XCTAssertEqual(result.image, "https://example.com/blog/a.png")
+
+    }
+
+}
+
+// Serves the same HTML for every request
+private class PageStub: URLProtocol {
+
+    static var html = ""
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        return true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        return request
+    }
+
+    override func startLoading() {
+        let headers = ["Content-Type": "text/html; charset=utf-8"]
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(PageStub.html.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() { }
+
 }
