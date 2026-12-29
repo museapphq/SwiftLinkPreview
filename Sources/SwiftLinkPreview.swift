@@ -570,7 +570,7 @@ extension SwiftLinkPreview {
 
         for type in ["apple-touch", "shortcut", "icon"] {
             if let href = links.first(where: { $0.rel?.contains(type) == true })?.href {
-                result.icon = self.addImagePrefixIfNeeded(href, result: result)
+                result.icon = self.addImagePrefixIfNeeded(href.urlEntitiesDecoded, result: result)
                 return result
             }
         }
@@ -630,7 +630,7 @@ extension SwiftLinkPreview {
         var result = result
 
         if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 1).first {
-            result.set(base, for: .baseURL)
+            result.set(base.urlEntitiesDecoded, for: .baseURL)
         }
 
         return result
@@ -689,14 +689,14 @@ extension SwiftLinkPreview {
                 // Should look for <meta property="og:image" content=""/> first instead of <img/> tag.
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    let imgs = values.map { self.addImagePrefixIfNeeded($0, result: result) }
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
                     result.images = imgs
                     result.image = imgs.first
                 } else {
                     // If no OpenGraph image found pick any from <img/> tag to show.
                     let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2)
                     if !values.isEmpty {
-                        let imgs = values.map { self.addImagePrefixIfNeeded($0, result: result) }
+                        let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
                         result.images = imgs
                         result.image = imgs.first
                     }
@@ -706,7 +706,7 @@ extension SwiftLinkPreview {
         } else {
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    let imgs = values.map { self.addImagePrefixIfNeeded($0, result: result) }
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
                     result.images = imgs
                     result.image = imgs.first
                 }

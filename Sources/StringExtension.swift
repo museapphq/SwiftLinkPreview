@@ -58,6 +58,27 @@ extension String {
 
     }
 
+    // Decode the HTML entities in a URL from an attribute, like "&amp;" or "&#038;".
+    // `decoded` can't be used for a URL: it also changes text that only looks like an entity, like "&copy=2"
+    var urlEntitiesDecoded: String {
+
+        let named = ["amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">"]
+        var result = ""
+        var rest = self[...]
+
+        while let range = rest.range(of: "&(amp|quot|apos|lt|gt|#[0-9]+|#[xX][0-9A-Fa-f]+);", options: .regularExpression) {
+            let name = rest[range].dropFirst().dropLast().lowercased()
+            let code = name.hasPrefix("#x") ? UInt32(name.dropFirst(2), radix: 16) : UInt32(name.dropFirst())
+            let character = named[name] ?? code.flatMap { Unicode.Scalar($0) }.map { String($0) }
+
+            result += rest[..<range.lowerBound] + (character ?? String(rest[range]))
+            rest = rest[range.upperBound...]
+        }
+
+        return result + rest
+
+    }
+
     // Strip tags
     var tagsStripped: String {
 
