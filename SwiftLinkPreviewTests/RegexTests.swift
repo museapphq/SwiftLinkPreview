@@ -39,21 +39,57 @@ class RegexTests: XCTestCase {
 
     func testRedirectionWithoutSchemeUsesHTTPS() {
 
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [EmptyFileURLProtocol.self]
-        let slp = SwiftLinkPreview(sessionConfig: config)
-
-        EmptyFileURLProtocol.requestedURLs = []
-
         // The preview ends with an error, because the file isn't a web page. Only the requested URLs matter here.
-        let finished = expectation(description: "The preview finished")
-        slp.preview("https://www.example.com/?url=www.example.org/page",
-                    onSuccess: { _ in finished.fulfill() },
-                    onError: { _ in finished.fulfill() })
-        wait(for: [finished], timeout: 30)
+        let result = previewWithoutNetwork("https://www.example.com/?url=www.example.org/page")
 
-        XCTAssertEqual(EmptyFileURLProtocol.requestedURLs.map { $0.absoluteString },
+        XCTAssertEqual(result.requestedURLs,
                        ["https://www.example.com/?url=www.example.org/page", "https://www.example.org/page"])
+
+    }
+
+    func testRedirectionToImageWithoutSchemeUsesHTTPS() {
+
+        for (target, expected) in [
+            ("www.example.org/photo.png", "https://www.example.org/photo.png"),
+            ("www.example.org:8080/photo.png", "https://www.example.org:8080/photo.png"),
+            ("//www.example.org/photo.png", "https://www.example.org/photo.png")
+        ] {
+
+            let result = previewWithoutNetwork("https://www.example.com/?url=\(target)")
+
+            XCTAssertEqual(result.response?.finalUrl?.absoluteString, expected)
+            XCTAssertEqual(result.response?.image, expected)
+            XCTAssertEqual(result.response?.images, [expected])
+
+        }
+
+    }
+
+    func testOtherRedirectionsAreKept() {
+
+        // An explicit http
+        let explicit = previewWithoutNetwork("https://www.example.com/?url=http://www.example.org/photo.png")
+        XCTAssertEqual(explicit.response?.finalUrl?.absoluteString, "http://www.example.org/photo.png")
+
+        // A path on the same site
+        let path = previewWithoutNetwork("https://www.example.com/?url=/photo.png")
+        XCTAssertEqual(path.response?.image, "https://www.example.com/photo.png")
+
+        // No target at all
+        let empty = previewWithoutNetwork("https://www.example.com/photo.png?url=")
+        XCTAssertEqual(empty.response?.finalUrl?.absoluteString, "https://www.example.com/photo.png?url=")
+
+    }
+
+    func testRedirectionToOtherSchemeIsNotRequested() {
+
+        let result = previewWithoutNetwork("https://www.example.com/?url=ftp://www.example.org/page")
+
+        XCTAssertEqual(result.requestedURLs, ["https://www.example.com/?url=ftp://www.example.org/page"])
+
+        guard case .invalidURL? = result.error else {
+            return XCTFail("Expected invalidURL, got \(String(describing: result.error))")
+        }
 
     }
 
@@ -70,6 +106,27 @@ class RegexTests: XCTestCase {
             XCTAssertEqual(canonical, url[2])
 
         }
+
+    }
+
+    // MARK: - Helpers
+    private func previewWithoutNetwork(_ text: String) -> (requestedURLs: [String], response: Response?, error: PreviewError?) {
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EmptyFileURLProtocol.self]
+        let slp = SwiftLinkPreview(sessionConfig: config)
+
+        EmptyFileURLProtocol.requestedURLs = []
+
+        var response: Response?
+        var error: PreviewError?
+        let finished = expectation(description: "The preview finished")
+        slp.preview(text,
+                    onSuccess: { response = $0; finished.fulfill() },
+                    onError: { error = $0; finished.fulfill() })
+        wait(for: [finished], timeout: 30)
+
+        return (EmptyFileURLProtocol.requestedURLs.map { $0.absoluteString }, response, error)
 
     }
 
