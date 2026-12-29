@@ -112,7 +112,9 @@ open class OnDiskCache: Cache {
         return queue.sync {
             guard let entry = cache[url] else { return nil }
             if Date().timeIntervalSince(entry.date) >= invalidationTimeout {
-                slp_setCachedResponse(url: url, response: nil)
+                // Already on the queue, so calling slp_setCachedResponse here would deadlock
+                cache.removeValue(forKey: url)
+                saveCache()
                 return nil
             }
             return entry.response
