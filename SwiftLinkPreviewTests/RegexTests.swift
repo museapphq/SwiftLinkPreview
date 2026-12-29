@@ -49,13 +49,14 @@ class RegexTests: XCTestCase {
 
     func testRedirectionToImageWithoutSchemeUsesHTTPS() {
 
-        for (target, expected) in [
-            ("www.example.org/photo.png", "https://www.example.org/photo.png"),
-            ("www.example.org:8080/photo.png", "https://www.example.org:8080/photo.png"),
-            ("//www.example.org/photo.png", "https://www.example.org/photo.png")
+        for (link, expected) in [
+            ("https://www.example.com/?url=www.example.org/photo.png", "https://www.example.org/photo.png"),
+            ("https://www.example.com/?url=www.example.org:8080/photo.png", "https://www.example.org:8080/photo.png"),
+            // The target doesn't take the http of the link around it
+            ("http://www.example.com/?url=//www.example.org/photo.png", "https://www.example.org/photo.png")
         ] {
 
-            let result = previewWithoutNetwork("https://www.example.com/?url=\(target)")
+            let result = previewWithoutNetwork(link)
 
             XCTAssertEqual(result.response?.finalUrl?.absoluteString, expected)
             XCTAssertEqual(result.response?.image, expected)
@@ -70,6 +71,11 @@ class RegexTests: XCTestCase {
         // An explicit http
         let explicit = previewWithoutNetwork("https://www.example.com/?url=http://www.example.org/photo.png")
         XCTAssertEqual(explicit.response?.finalUrl?.absoluteString, "http://www.example.org/photo.png")
+
+        // An explicit http, percent-encoded, for a page that has to be requested
+        let encoded = previewWithoutNetwork("https://www.example.com/?url=http%3A%2F%2Fwww.example.org%2Fpage")
+        XCTAssertEqual(encoded.requestedURLs,
+                       ["https://www.example.com/?url=http%3A%2F%2Fwww.example.org%2Fpage", "http://www.example.org/page"])
 
         // A path on the same site
         let path = previewWithoutNetwork("https://www.example.com/?url=/photo.png")
