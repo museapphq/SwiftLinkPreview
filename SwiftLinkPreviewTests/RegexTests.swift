@@ -45,14 +45,15 @@ class RegexTests: XCTestCase {
 
         EmptyFileURLProtocol.requestedURLs = []
 
-        // The preview ends with an error, because the file isn't a web page. Only the requested URL matters here.
+        // The preview ends with an error, because the file isn't a web page. Only the requested URLs matter here.
         let finished = expectation(description: "The preview finished")
         slp.preview("https://www.example.com/?url=www.example.org/page",
                     onSuccess: { _ in finished.fulfill() },
                     onError: { _ in finished.fulfill() })
         wait(for: [finished], timeout: 30)
 
-        XCTAssertEqual(EmptyFileURLProtocol.requestedURLs.last?.absoluteString, "https://www.example.org/page")
+        XCTAssertEqual(EmptyFileURLProtocol.requestedURLs.map { $0.absoluteString },
+                       ["https://www.example.com/?url=www.example.org/page", "https://www.example.org/page"])
 
     }
 
@@ -91,6 +92,8 @@ private class EmptyFileURLProtocol: URLProtocol {
         let url = request.url!
         EmptyFileURLProtocol.requestedURLs.append(url)
 
+        // Keep this a non-text type. For text, extractInfo can load the page again with Data(contentsOf:),
+        // which ignores this stub and uses the network.
         let headers = ["Content-Type": "application/octet-stream"]
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

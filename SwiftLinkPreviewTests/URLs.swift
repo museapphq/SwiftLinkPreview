@@ -128,6 +128,11 @@ struct URLs {
             "sss www.example.com/?u=http://example.org sss",
             "https://www.example.com/?u=http://example.org",
             "www.example.com"
+        ],
+        [
+            "bit.ly/14SD1eR",
+            "https://bit.ly/14SD1eR",
+            "bit.ly"
         ]
     ]
 
