@@ -98,7 +98,8 @@ extension String {
     }
 
     // Percent-encode the characters that aren't allowed in a relative URL, but keep its valid percent escapes.
-    // URL(string:) can't be left to do this: it returns nil before iOS 17, and later it also encodes the valid escapes
+    // URL(string:) can't be left to do this. Before iOS 17 it returns nil, and since then it can encode the valid
+    // escapes a second time: "my%20photo[1].png" becomes "my%2520photo%5B1%5D.png"
     var invalidURLCharactersEncoded: String {
 
         // The fragment set has every character that is allowed in a path, query or fragment

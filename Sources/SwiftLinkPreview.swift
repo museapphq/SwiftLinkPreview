@@ -749,10 +749,14 @@ extension SwiftLinkPreview {
     fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
         let string = string.trim
-        let encoded = string.invalidURLCharactersEncoded
-        guard let base = base, URL(string: encoded)?.scheme == nil else { return string }
+        guard let base = base else { return string }
 
-        return URL(string: encoded, relativeTo: base)?.absoluteString ?? string
+        let encoded = string.invalidURLCharactersEncoded
+        guard URL(string: encoded)?.scheme == nil else { return string }
+
+        // A colon in the first part of a path, like "12:30.jpg", is only allowed after "./"
+        let url = URL(string: encoded, relativeTo: base) ?? URL(string: "./" + encoded, relativeTo: base)
+        return url?.absoluteString ?? string
 
     }
 
