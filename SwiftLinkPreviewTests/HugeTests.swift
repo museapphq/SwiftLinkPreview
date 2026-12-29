@@ -9,7 +9,7 @@
 import XCTest
 @testable import SwiftLinkPreview
 
-// This class tests head meta info
+// This class tests body texts in a huge page
 class HugeTests: XCTestCase {
 
     // MARK: - Vars
