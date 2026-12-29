@@ -265,7 +265,17 @@ extension SwiftLinkPreview {
             let range = NSRange(location: 0, length: text.utf16.count)
             let matches = detector.matches(in: text, options: [], range: range)
 
-            return matches.compactMap { $0.url }.first
+            guard let match = matches.first(where: { $0.url != nil }), let url = match.url else { return nil }
+
+            // NSDataDetector fills in a missing scheme with http or https, depending on the OS version. Always use https.
+            let typedLink = (text as NSString).substring(with: match.range).lowercased()
+            if url.scheme == "http", !typedLink.hasPrefix("http://") {
+                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                components?.scheme = "https"
+                return components?.url
+            }
+
+            return url
         } catch {
             return nil
         }
@@ -391,7 +401,7 @@ extension SwiftLinkPreview {
             completion(result)
         } else {
 
-            guard let sourceUrl = url.scheme == "http" || url.scheme == "https" ? url: URL( string: "http://\(url)" )
+            guard let sourceUrl = url.scheme == "http" || url.scheme == "https" ? url: URL( string: "https://\(url)" )
                 else {
                     if !cancellable.isCancelled { onError(.invalidURL(url.absoluteString)) }
                     return
