@@ -207,12 +207,24 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithBaseTagInComment() throws {
+
+        let result = try previewPage(head: "<!--\n<base href=\"https://staging/\">\n-->" + openGraphImage("a.png"))
+
+        XCTAssertEqual(result.image, "https://example.com/blog/a.png")
+
+    }
+
     func testImageWithOtherFormsOfBaseTag() throws {
 
         let image = openGraphImage("a.png")
 
         XCTAssertEqual(try previewPage(head: "<base href='https://host/resource/'>" + image).image, "https://host/resource/a.png")
         XCTAssertEqual(try previewPage(head: "<base target=\"_self\" href = \"/resource/\">" + image).image, "https://example.com/resource/a.png")
+        XCTAssertEqual(try previewPage(head: "<base href=\"/resource/\"/>" + image).image, "https://example.com/resource/a.png")
+        XCTAssertEqual(try previewPage(head: "<base href=/resource/>" + image).image, "https://example.com/resource/a.png")
+        XCTAssertEqual(try previewPage(head: "<base href=/>" + image).image, "https://example.com/a.png")
+        XCTAssertEqual(try previewPage(head: "<base href=\" /my%20photos[1]/ \">" + image).image, "https://example.com/my%20photos%5B1%5D/a.png")
         XCTAssertEqual(try previewPage(head: "<base data-href=\"https://host/resource/\">" + image).image, "https://example.com/blog/a.png")
 
     }
@@ -231,12 +243,21 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithSpacesAroundURL() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage(" /a.png ")).image, "https://example.com/a.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage(" https://cdn.example.org/a.png ")).image, "https://cdn.example.org/a.png")
+
+    }
+
     func testImageWithCharactersThatNeedEncoding() throws {
 
         XCTAssertEqual(try previewPage(head: openGraphImage("my photo.png")).image, "https://example.com/blog/my%20photo.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("my%20photo[1].png")).image, "https://example.com/blog/my%20photo%5B1%5D.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("50% off.png")).image, "https://example.com/blog/50%25%20off.png")
 
-        // URL(string:) also does this since iOS 17, so check the encoding for older systems by itself
-        XCTAssertEqual("my photo é.png?w=1&h=[2]#top".invalidURLCharactersEncoded, "my%20photo%20%C3%A9.png?w=1&h=[2]#top")
+        // URL(string:) encodes a space or an accent since iOS 17, so check the encoding for older systems by itself
+        XCTAssertEqual("my photo é.png?w=1&h=2#top".invalidURLCharactersEncoded, "my%20photo%20%C3%A9.png?w=1&h=2#top")
         XCTAssertEqual("my%20photo.png".invalidURLCharactersEncoded, "my%20photo.png")
 
     }
