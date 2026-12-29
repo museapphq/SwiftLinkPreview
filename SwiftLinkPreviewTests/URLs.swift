@@ -16,7 +16,7 @@ struct URLs {
     static let bunch = [
         [
             "aaa www.google.com aaa",
-            "http://www.google.com",
+            "https://www.google.com",
             "www.google.com"
         ],
         [
@@ -36,12 +36,12 @@ struct URLs {
         ],
         [
             "ddd ios.leocardz.com/swift-link-preview/ ddd",
-            "http://ios.leocardz.com/swift-link-preview/",
+            "https://ios.leocardz.com/swift-link-preview/",
             "ios.leocardz.com"
         ],
         [
             "ddd ios.leocardz.com ddd",
-            "http://ios.leocardz.com",
+            "https://ios.leocardz.com",
             "ios.leocardz.com"
         ],
         [
@@ -51,7 +51,7 @@ struct URLs {
         ],
         [
             "fff theverge.com/2016/6/21/11996280/tesla-offer-solar-city-buy fff",
-            "http://theverge.com/2016/6/21/11996280/tesla-offer-solar-city-buy",
+            "https://theverge.com/2016/6/21/11996280/tesla-offer-solar-city-buy",
             "theverge.com"
         ],
         [
@@ -71,7 +71,7 @@ struct URLs {
         ],
         [
             "hhh twitter.com hhh",
-            "http://twitter.com",
+            "https://twitter.com",
             "twitter.com"
         ],
         [
@@ -123,6 +123,16 @@ struct URLs {
             "rrr http://goo.gl/jKCPgp rrr",
             "http://goo.gl/jKCPgp",
             "goo.gl"
+        ],
+        [
+            "sss www.example.com/?u=http://example.org sss",
+            "https://www.example.com/?u=http://example.org",
+            "www.example.com"
+        ],
+        [
+            "bit.ly/14SD1eR",
+            "https://bit.ly/14SD1eR",
+            "bit.ly"
         ]
     ]
 
