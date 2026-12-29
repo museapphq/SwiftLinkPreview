@@ -179,7 +179,7 @@ open class SwiftLinkPreview: NSObject {
 
     /*
      Extract url redirection inside the GET query.
-     Like https://www.dji.com/404?url=http%3A%2F%2Fwww.dji.com%2Fmatrice600-pro%2Finfo#specs -> http://www.dji.com/de/matrice600-pro/info#specs
+     Like https://www.dji.com/404?url=http%3A%2F%2Fwww.dji.com%2Fmatrice600-pro%2Finfo#specs -> http://www.dji.com/matrice600-pro/info#specs
      */
     private func extractInURLRedirectionIfNeeded(_ url: URL) -> URL {
         var url = url
