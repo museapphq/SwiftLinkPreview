@@ -492,8 +492,9 @@ extension SwiftLinkPreview {
     private func performPageCrawling(_ htmlCode: String, response: Response) -> Response {
         let sanitizedHtmlCode = htmlCode.deleteTagByPattern(Regex.linkPattern).extendedTrim
 
-        // The other links on the page are relative to its base tag, so find that first
-        var result = self.crawlMetaBase(sanitizedHtmlCode, result: response)
+        // The other links on the page are relative to its base tag, so find that first.
+        // cleanSource leaves comments that span several lines, so remove those too
+        var result = self.crawlMetaBase(sanitizedHtmlCode.deleteTagByPattern(Regex.commentPattern), result: response)
 
         result = self.crawIcon(htmlCode, result: result)
 
@@ -631,7 +632,7 @@ extension SwiftLinkPreview {
 
         var result = result
 
-        if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 2).first {
+        if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 1).first {
             result.set(base, for: .baseURL)
         }
 
@@ -738,15 +739,16 @@ extension SwiftLinkPreview {
     // Resolve a link on the page against the page's base tag, or against the page itself if it has none
     fileprivate func addImagePrefixIfNeeded(_ image: String, result: Response) -> String {
 
-        let base = result.baseURL.flatMap { URL(string: $0, relativeTo: result.finalUrl) } ?? result.finalUrl
+        let base = result.baseURL.flatMap { URL(string: $0.trim.invalidURLCharactersEncoded, relativeTo: result.finalUrl) } ?? result.finalUrl
 
         return self.resolveURL(image, base: base?.absoluteURL)
 
     }
 
-    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is returned unchanged
+    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is only trimmed
     fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
+        let string = string.trim
         let encoded = string.invalidURLCharactersEncoded
         guard let base = base, URL(string: encoded)?.scheme == nil else { return string }
 

@@ -18,7 +18,7 @@ class Regex {
     static let secondaryImageTagPattern = "og:image\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = "<meta(.*?)>"
-    static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*([\"'])(.*?)\\1"
+    static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
     static let metaTagContentPattern = "content=(\"(.*?)\")|('(.*?)')"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"

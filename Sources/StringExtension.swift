@@ -97,12 +97,14 @@ extension String {
 
     }
 
-    // Percent-encode the characters that aren't allowed in a URL. Before iOS 17, URL(string:) returns nil if there are any
+    // Percent-encode the characters that aren't allowed in a relative URL, but keep its valid percent escapes.
+    // URL(string:) can't be left to do this: it returns nil before iOS 17, and later it also encodes the valid escapes
     var invalidURLCharactersEncoded: String {
 
-        // The fragment set has every character that is allowed after the scheme, except for these
-        let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "#%[]"))
-        return self.addingPercentEncoding(withAllowedCharacters: allowed) ?? self
+        // The fragment set has every character that is allowed in a path, query or fragment
+        let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "#%"))
+        let escaped = self.replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+        return escaped.addingPercentEncoding(withAllowedCharacters: allowed) ?? self
 
     }
 
