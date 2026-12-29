@@ -114,12 +114,15 @@ open class SwiftLinkPreview: NSObject {
             workQueue.async {
                 if cancellable.isCancelled {return}
 
-                if let result = self.cache.slp_getCachedResponse(url: url.absoluteString) {
+                // Another URL can lead to the same page, so a cached response can have that URL
+                if var result = self.cache.slp_getCachedResponse(url: url.absoluteString) {
+                    result.url = url
                     successResponseQueue(result)
                 } else {
 
                     self.unshortenURL(url, cancellable: cancellable, completion: { unshortened in
-                        if let result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
+                        if var result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
+                            result.url = url
                             self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
                             successResponseQueue(result)
                         } else {
@@ -196,7 +199,9 @@ open class SwiftLinkPreview: NSObject {
                 absoluteString = String(absoluteString[firstCharIndex ..< absoluteString.index(before: range.upperBound)])
 
                 if let decoded = absoluteString.removingPercentEncoding, !decoded.isEmpty, let newURL = URL(string: addHTTPSIfNeeded(decoded)) {
-                    url = newURL
+                    // A path is usually the page to go back to after a login, so only use the path of an image
+                    let isPath = decoded.hasPrefix("/") && !decoded.hasPrefix("//")
+                    if !isPath || decoded.isImage() { url = newURL }
                 }
             }
 
@@ -293,6 +298,14 @@ extension SwiftLinkPreview {
         }
     }
 
+    // The request for a page. Every GET has the same headers, because a server can send another page if they differ
+    private func pageRequest(_ url: URL) -> URLRequest {
+        var request = URLRequest( url: url )
+        request.addValue("text/html,application/xhtml+xml,application/xml", forHTTPHeaderField: "Accept")
+        request.addValue("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36", forHTTPHeaderField: "user-Agent")
+        return request
+    }
+
     // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
     // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
     fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
@@ -318,9 +331,7 @@ extension SwiftLinkPreview {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
                         if response?.mimeType?.contains( "/html" ) ?? false {
-                            var request = URLRequest( url: url )
-                            request.addValue( "text/html,application/xhtml+xml,application/xml", forHTTPHeaderField: "Accept" )
-                            self.session.dataTask( with: request, completionHandler: { data, response, error in
+                            self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
 
@@ -350,14 +361,14 @@ extension SwiftLinkPreview {
                                                let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
                                                let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
                                                redirectURL != pageURL, !refreshed.contains( redirectURL ) {
-                                                self.unshortenURL( redirectURL, refreshed: refreshed.union( [pageURL, redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
+                                                self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
                                                 return
                                             }
                                         }
                                     }
                                 }
 
-                                // Not pageURL: extractInfo sends other headers, so a server can redirect it to another page
+                                // Not pageURL: extractInfo follows the redirect itself, and the page is cached for this URL
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
                                         completion( url )
@@ -423,10 +434,7 @@ extension SwiftLinkPreview {
                 if !cancellable.isCancelled { onError(.invalidURL(url.absoluteString)) }
                 return
             }
-            var request = URLRequest( url: url )
-            request.addValue("text/html,application/xhtml+xml,application/xml", forHTTPHeaderField: "Accept")
-            request.addValue("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36", forHTTPHeaderField: "user-Agent")
-            let (data, urlResponse, error) = session.synchronousDataTask(with: request )
+            let (data, urlResponse, error) = session.synchronousDataTask(with: self.pageRequest(url))
             if let error = error {
                 if !cancellable.isCancelled {
                     onError( .failedDownload(error) )
@@ -464,20 +472,16 @@ extension SwiftLinkPreview {
                     self.parseHtmlString(source as String, response: response, completion: completion)
                 }
             } else {
-                do {
-                    let data = try Data(contentsOf: url)
-                    var source: NSString? = nil
+                // Detect the encoding of the page, without loading it again
+                var source: NSString? = nil
+                if let data = data {
                     NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &source, usedLossyConversion: nil)
+                }
 
+                if !cancellable.isCancelled {
                     if let source = source {
-                        if !cancellable.isCancelled {
-                            self.parseHtmlString(source as String, response: response, completion: completion)
-                        }
+                        self.parseHtmlString(source as String, response: response, completion: completion)
                     } else {
-                        onError(.parseError(url.absoluteString))
-                    }
-                } catch _ {
-                    if !cancellable.isCancelled {
                         onError(.parseError(url.absoluteString))
                     }
                 }
@@ -579,14 +583,16 @@ extension SwiftLinkPreview {
     internal func crawIcon(_ htmlCode: String, result: Response) -> Response {
         var result = result
 
-        let links = Regex.pregMatchAll(htmlCode, regex: Regex.linkPattern, index: 1).map {
-            (rel: Regex.pregMatchFirst($0, regex: Regex.attributePattern("rel"), index: 1)?.lowercased(),
-             href: Regex.pregMatchFirst($0, regex: Regex.attributePattern("href"), index: 1))
+        let links = Regex.pregMatchAll(htmlCode, regex: Regex.linkPattern, index: 1).compactMap { link -> (rel: String, href: String)? in
+            guard let rel = Regex.pregMatchFirst(link, regex: Regex.attributePattern("rel"), index: 1)?.lowercased(),
+                let href = Regex.pregMatchFirst(link, regex: Regex.attributePattern("href"), index: 1)?.trim, !href.isEmpty
+                else { return nil }
+            return (rel, href)
         }
 
         for type in ["apple-touch-icon", "shortcut", "icon"] {
-            if let href = links.first(where: { $0.rel?.contains(type) == true })?.href {
-                result.icon = self.addImagePrefixIfNeeded(href.urlEntitiesDecoded, result: result)
+            if let link = links.first(where: { $0.rel.contains(type) }) {
+                result.icon = self.addImagePrefixIfNeeded(link.href.urlEntitiesDecoded, result: result)
                 return result
             }
         }
