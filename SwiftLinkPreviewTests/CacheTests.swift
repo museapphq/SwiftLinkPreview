@@ -1,0 +1,67 @@
+//
+//  CacheTests.swift
+//  SwiftLinkPreviewTests
+//
+//  Created by Adam Wulf on 12/29/26.
+//  Copyright © 2026 leocardz.com. All rights reserved.
+//
+
+import XCTest
+@testable import SwiftLinkPreview
+
+// This class tests that cached responses are returned until they expire, and never after
+class CacheTests: XCTestCase {
+
+    // MARK: - Vars
+    let url = "https://example.com/article"
+    let shortTimeout: TimeInterval = 0.1
+    let longTimeout: TimeInterval = 300
+    var fileURL: URL!
+
+    // MARK: - SetUps
+    override func setUp() {
+        super.setUp()
+
+        self.fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("CacheTests-\(UUID().uuidString).json")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: self.fileURL)
+
+        super.tearDown()
+    }
+
+    func response(title: String) -> Response {
+        var response = Response()
+        response.title = title
+        return response
+    }
+
+    func waitForShortTimeout() {
+        Thread.sleep(forTimeInterval: self.shortTimeout * 2)
+    }
+
+    // MARK: - OnDiskCache
+    func testOnDiskCacheReturnsUnexpiredResponse() {
+        let cache = OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.longTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+
+        XCTAssertEqual(cache.slp_getCachedResponse(url: self.url)?.title, "Article")
+    }
+
+    func testOnDiskCacheRemovesExpiredResponseOnLookup() {
+        let cache = OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.shortTimeout)
+        cache.slp_setCachedResponse(url: self.url, response: self.response(title: "Article"))
+        self.waitForShortTimeout()
+
+        XCTAssertNil(cache.slp_getCachedResponse(url: self.url))
+
+        // The file is saved asynchronously on the cache's serial queue, so a second lookup waits for that save.
+        XCTAssertNil(cache.slp_getCachedResponse(url: self.url))
+
+        // The long timeout means this cache would return the entry if it were still in the file.
+        let reloadedCache = OnDiskCache(fileURL: self.fileURL, invalidationTimeout: self.longTimeout)
+        XCTAssertNil(reloadedCache.slp_getCachedResponse(url: self.url))
+    }
+
+}
