@@ -243,6 +243,14 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithColonInFileName() throws {
+
+        let result = try previewPage(head: openGraphImage("2025-06-14T12:30:00.jpg"))
+
+        XCTAssertEqual(result.image, "https://example.com/blog/2025-06-14T12:30:00.jpg")
+
+    }
+
     func testImageWithSpacesAroundURL() throws {
 
         XCTAssertEqual(try previewPage(head: openGraphImage(" /a.png ")).image, "https://example.com/a.png")
