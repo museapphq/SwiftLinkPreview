@@ -152,6 +152,8 @@ SLP has a built-in memory cache, so create your object as the following:
 let slp = SwiftLinkPreview(cache: InMemoryCache())
 ```
 
+Cached responses expire after 5 minutes by default. To change that, pass a timeout in seconds, such as `InMemoryCache(invalidationTimeout: 600)`.
+
 To get the cached response:
 
 ```swift

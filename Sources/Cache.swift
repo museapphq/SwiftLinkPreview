@@ -49,7 +49,7 @@ open class InMemoryCache: Cache {
     open func cleanup() {
         type(of: self).cacheQueue.async {
             for (url, data) in self.cache {
-                if data.date.timeIntervalSinceNow >= self.invalidationTimeout {
+                if Date().timeIntervalSince(data.date) >= self.invalidationTimeout {
                     self.cache[url] = nil
                 }
             }
@@ -60,8 +60,9 @@ open class InMemoryCache: Cache {
         return type(of: self).cacheQueue.sync {
             guard let response = cache[url] else { return nil }
 
-            if response.date.timeIntervalSinceNow >= invalidationTimeout {
-                slp_setCachedResponse(url: url, response: nil)
+            if Date().timeIntervalSince(response.date) >= invalidationTimeout {
+                // Already on the queue, so calling slp_setCachedResponse here would deadlock
+                cache[url] = nil
                 return nil
             }
             return response.response
@@ -112,7 +113,9 @@ open class OnDiskCache: Cache {
         return queue.sync {
             guard let entry = cache[url] else { return nil }
             if Date().timeIntervalSince(entry.date) >= invalidationTimeout {
-                slp_setCachedResponse(url: url, response: nil)
+                // Already on the queue, so calling slp_setCachedResponse here would deadlock
+                cache.removeValue(forKey: url)
+                saveCache()
                 return nil
             }
             return entry.response
