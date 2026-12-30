@@ -696,9 +696,9 @@ extension SwiftLinkPreview {
                     if let key = Response.Key(rawValue: tag),
                         result.value(for: key) == nil {
                         if let value = Regex.pregMatchFirst(metatag, regex: Regex.metaTagContentPattern, index: 2) {
-                            // A URL has no tags to remove
+                            // A URL has no tags to remove, and a no-break space in it isn't a normal space
                             let isURL = tag == "image" || tag == "video"
-                            let value = (isURL ? value.entitiesDecoded : value.decoded).extendedTrim
+                            let value = isURL ? value.entitiesDecoded : value.decoded.extendedTrim
                             if tag == "image" {
                                 let value = addImagePrefixIfNeeded(value, result: result)
                                 if value.isOpenGraphImage(){ result.set(value, for: key) }
@@ -818,7 +818,7 @@ extension SwiftLinkPreview {
         if mainPrice == nil || mainPrice?.isEmpty ?? true {
             let values = Regex.pregMatchAll(htmlCode, regex: Regex.pricePattern, index: 1)
             if !values.isEmpty {
-                result.price = values.first
+                result.price = values.first?.entitiesDecoded
             }
         }
         

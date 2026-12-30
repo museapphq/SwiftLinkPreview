@@ -29,7 +29,7 @@ extension String {
 
         // A line break or a block separates words, but a tag like <b> doesn't
         return self.replacingOccurrences(of: Regex.separatingTagPattern, with: " ", options: .regularExpression)
-            .deleteTagByPattern(Regex.textTagPattern)
+            .deleteTagByPattern(Regex.textMarkupPattern)
             .entitiesDecoded
 
     }
@@ -65,14 +65,17 @@ extension String {
         }
 
         let number = name.dropFirst().lowercased()
-        guard let code = number.hasPrefix("x") ? UInt32(number.dropFirst(), radix: 16) : UInt32(number) else { return nil }
+        let code = number.hasPrefix("x") ? UInt32(number.dropFirst(), radix: 16) : UInt32(number)
+
+        // A number that isn't a character becomes the replacement character
+        guard let code = code, code != 0, let scalar = Unicode.Scalar(code) else { return "\u{FFFD}" }
 
         // These numbers are Windows-1252 characters, like "&#146;" for "’"
         if (0x80...0x9F).contains(code), let character = String(bytes: [UInt8(code)], encoding: .windowsCP1252) {
             return character
         }
 
-        return Unicode.Scalar(code).map { String($0) }
+        return String(scalar)
 
     }
 
