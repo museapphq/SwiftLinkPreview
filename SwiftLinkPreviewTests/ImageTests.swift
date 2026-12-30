@@ -527,7 +527,7 @@ class ImageTests: XCTestCase {
         }
 
         // An expression that a script replaces with a URL
-        for source in [":src='product.image'", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'"] {
+        for source in [":src='product.image'", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'"] {
             XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
 
@@ -537,17 +537,17 @@ class ImageTests: XCTestCase {
 
         // This takes a few milliseconds, or more than a minute if the time grows with the square of the length
         let url = "data:image/png;base64," + String(repeating: "A", count: 100_000)
-        let start = Date()
+        let start = ProcessInfo.processInfo.systemUptime
 
         XCTAssertFalse(url.isOpenGraphImage())
-        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 10)
 
     }
 
     func testTextThatLooksLikeAScriptTag() throws {
 
         // The script tag in the text isn't a tag, so the tags between it and the real script are active
-        let texts = ["<title>How the <script> tag works</title>\n", "<meta name=\"description\" content=\"How the <script> tag works\">\n", "<meta name='description' content='How the <b> and <script> tags work'>\n"]
+        let texts = ["<title>How the <script> tag works</title>\n", "<title>Where to put <link> and <script> tags</title>\n", "<meta name=\"description\" content=\"How the <script> tag works\">\n", "<meta name='description' content='How the <b> and <script> tags work'>\n"]
         let script = "\n<script>\n" + String(repeating: "var a = 1;\n", count: 20_000) + "var tag = \"<img src='/pixel.gif'>\";\n</script>"
 
         for text in texts {
@@ -561,7 +561,7 @@ class ImageTests: XCTestCase {
 
         let image = "<img src=\"/a.png\">"
 
-        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>"] {
+        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>", "<script>var i = html.indexOf(' src=\"');</script>\n<script type=\"text/template\">\n<img src='/pixel.gif'>\n</script>"] {
             XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
         }
 
