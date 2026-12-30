@@ -120,7 +120,7 @@ open class SwiftLinkPreview: NSObject {
                     successResponseQueue(result)
                 } else {
 
-                    self.unshortenURL(url, cancellable: cancellable, completion: { unshortened in
+                    self.unshortenURL(url, cancellable: cancellable, completion: { unshortened, pageURL in
                         if var result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
                             result.url = url
                             self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
@@ -132,7 +132,10 @@ open class SwiftLinkPreview: NSObject {
                             result.finalUrl = self.extractInURLRedirectionIfNeeded(unshortened)
                             result.canonicalUrl = self.extractCanonicalURL(unshortened)
 
-                            self.extractInfo(response: result, cancellable: cancellable, completion: {
+                            // The final URL can come from the query, and then it isn't known to be a page, unless the page has that URL
+                            let isPage = pageURL != nil && [unshortened, pageURL].contains(result.finalUrl)
+
+                            self.extractInfo(response: result, isPage: isPage, cancellable: cancellable, completion: {
                                 result.finalUrl = $0.finalUrl
                                 result.canonicalUrl = $0.canonicalUrl
                                 // Only the host: the links on the page are already resolved against its own base
@@ -320,8 +323,9 @@ extension SwiftLinkPreview {
     }
 
     // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
-    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
-    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum.
+    // The completion also gets the URL of the web page that it leads to, if it is known to. Even a link to a .jpg can do that
+    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL, URL?) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         if cancellable.isCancelled {return}
 
@@ -343,7 +347,9 @@ extension SwiftLinkPreview {
             } else {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
-                        if response?.mimeType?.contains( "/html" ) ?? false {
+                        // An image link is only loaded if it is known to be a page, so look for XHTML too. Other links are always loaded
+                        let mimeType = response?.mimeType ?? ""
+                        if mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && url.absoluteString.isImage() ) {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
@@ -380,10 +386,13 @@ extension SwiftLinkPreview {
                                     }
                                 }
 
+                                // Not the type of the HEAD: a server that doesn't support HEAD can answer it with an error page
+                                let isPage = response?.mimeType?.contains( "html" ) ?? false
+
                                 // Not pageURL: extractInfo follows the redirect itself, and the page is cached for this URL
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
-                                        completion( url )
+                                        completion( url, isPage ? pageURL : nil )
                                     }
                                 }
                             } ).resume()
@@ -391,7 +400,7 @@ extension SwiftLinkPreview {
                         else {
                             self.workQueue.async {
                                 if !cancellable.isCancelled {
-                                    completion( url )
+                                    completion( url, nil )
                                 }
                             }
                             strongTask = nil
@@ -404,7 +413,7 @@ extension SwiftLinkPreview {
                 } else {
                     self.workQueue.async {
                         if !cancellable.isCancelled {
-                            completion(url)
+                            completion(url, nil)
                         }
                     }
                     strongTask = nil
@@ -415,8 +424,8 @@ extension SwiftLinkPreview {
         task.resume()
     }
 
-    // Extract HTML code and the information contained on it
-    fileprivate func extractInfo(response: Response, cancellable: Cancellable, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // Extract HTML code and the information contained on it. A URL with an image extension is an image, unless it is known to be a page
+    fileprivate func extractInfo(response: Response, isPage: Bool, cancellable: Cancellable, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         guard !cancellable.isCancelled, let url = response.finalUrl else { return }
 
@@ -431,7 +440,7 @@ extension SwiftLinkPreview {
             return (true, data, urlResponse)
         }
 
-        if url.absoluteString.isImage() {
+        func completeWithImage() {
             var result = response
 
             result.title = ""
@@ -440,6 +449,12 @@ extension SwiftLinkPreview {
             result.image = url.absoluteString
 
             completion(result)
+        }
+
+        let isImageLink = url.absoluteString.isImage()
+
+        if isImageLink, !isPage {
+            completeWithImage()
         } else {
 
             guard ["http", "https"].contains(url.scheme?.lowercased()) else {
@@ -455,6 +470,12 @@ extension SwiftLinkPreview {
             }
             guard let httpResponse = urlResponse as? HTTPURLResponse else {
                 onError(.nonHttpResponse)
+                return
+            }
+
+            // Some image hosts show a page first, and the image itself to a visitor that has the cookie of that page
+            if isImageLink, httpResponse.mimeType?.hasPrefix("image/") ?? false {
+                completeWithImage()
                 return
             }
 
