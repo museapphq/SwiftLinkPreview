@@ -347,7 +347,9 @@ extension SwiftLinkPreview {
             } else {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
-                        if response?.mimeType?.contains( "html" ) ?? false {
+                        // An image link is only loaded if it is known to be a page, so look for XHTML too. Other links are always loaded
+                        let mimeType = response?.mimeType ?? ""
+                        if mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && url.absoluteString.isImage() ) {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
