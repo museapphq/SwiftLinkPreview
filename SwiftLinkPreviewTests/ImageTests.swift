@@ -301,6 +301,28 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testIconAndTitleOnSeveralLinesWithGreaterThan() throws {
+
+        let result = try previewPage(head: "<link rel=\"icon\"\n  title=\"A > B\"\n  href=\"/favicon.ico\">\n<meta property=\"og:title\"\n  content=\"C > D\">")
+
+        XCTAssertEqual(result.icon, "https://example.com/favicon.ico")
+        XCTAssertEqual(result.title, "C > D")
+
+    }
+
+    func testTitleAfterLargeIcon() throws {
+
+        // The regex engine runs out of memory if it can backtrack to every character or tag in the icon. Then the icon stays on
+        // the page, and the title is after the part that Regex.pregMatchAll searches
+        let png = "data:image/png;base64," + String(repeating: "A", count: 500_000)
+        let svg = "data:image/svg+xml,<svg>" + String(repeating: "<path d='M0 0h1v1z'/>", count: 70_000) + "</svg>"
+
+        for (type, url) in ["png": png, "svg": svg] {
+            XCTAssertEqual(try previewPage(head: "<link rel=\"icon\" href=\"\(url)\"><meta property=\"og:title\" content=\"Title\">").title, "Title", type)
+        }
+
+    }
+
     // MARK: - HTML entities
     func testImageWithEntitiesInURL() throws {
 
@@ -644,6 +666,24 @@ class ImageTests: XCTestCase {
         for tag in ["<meta http-equiv='refresh' content='0; url=\"/next\"'>", "<meta content=\"0; url=/next\" http-equiv=\"Refresh\" />", "<meta http-equiv=refresh content=0;url=/next>"] {
             XCTAssertEqual(try previewPage(head: tag).finalUrl?.absoluteString, "https://example.com/next", tag)
         }
+
+    }
+
+    func testMetaRefreshOnSeveralLines() throws {
+
+        for lineBreak in ["\n", "\r\n"] {
+            let result = try previewPage(head: "<meta" + lineBreak + "http-equiv=\"refresh\"" + lineBreak + "content=\"0; url=/next\"" + lineBreak + ">")
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next", lineBreak.debugDescription)
+        }
+
+    }
+
+    func testMetaRefreshToURLWithGreaterThan() throws {
+
+        let result = try previewPage(head: "<meta http-equiv=\"refresh\" content=\"0; url=/next?q=a>b\">")
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next?q=a%3Eb")
 
     }
 

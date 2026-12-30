@@ -18,14 +18,14 @@ class Regex {
     // Finds the content after og:image", or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image\"[^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
-    static let metaTagPattern = "<meta(.*?)>"
+    static let metaTagPattern = Regex.openingTagPattern("meta")
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
     static let metaTagContentPattern = "content=(\"(.*?)\")|('(.*?)')"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
     static let inlineScriptPattern = "<script(.*?)>(.*?)</script>"
-    static let linkPattern = "<link(.*?)>"
+    static let linkPattern = Regex.openingTagPattern("link")
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
@@ -118,8 +118,26 @@ class Regex {
 
     }
 
+    // Return opening tag pattern. The tag can span several lines, and a quoted value in it can contain "<" or ">".
+    // If a closing quote is missing, the next quote on the page can be far away, in a later tag or in text. So a value with
+    // "<" or ">" in it only counts if its closing quote ends the attribute, and if it has no other tag of the page's head
+    // in it. If it doesn't count, or if the tag has no ">", the tag ends at the first ">" or before the next tag.
+    // Use atomic groups, "(?>[^<]*)", and not "[^<]*+", which saves a state for every character. In a large data URL the
+    // regex engine runs out of memory for those, and NSRegularExpression hides that error and returns fewer matches
+    static func openingTagPattern(_ tag: String) -> String {
+
+        // Any case, because deleteTagByPattern is case-sensitive
+        let headTag = "(?i:</?(?:head|body|title|base|link|meta|script|style)\\b)"
+        let value = ["\"", "'"].map {
+            "\($0)(?>[^\($0)<>]*)\($0)|\($0)(?![^\($0)]*\(headTag))(?>[^\($0)]*)\($0)(?=\\s|/?>)"
+        }.joined(separator: "|")
+
+        return "<\(tag)\\b((?>(?:(?>[^<>=]+)|=(?>(?:\\s*(?:\(value)))?)|<(?![a-zA-Z/!]))*))(?:>|(?=<))"
+
+    }
+
     // Return attribute pattern. The value can have double quotes, single quotes or no quotes.
-    // A value without its closing quote doesn't match, because the tag was cut off at a ">" in that value
+    // A value without its closing quote doesn't match, because it isn't known where the value ends
     static func attributePattern(_ attribute: String) -> String {
 
         return "\\s" + attribute + "\\s*=\\s*[\"']?((?<=\")[^\"]*(?=\")|(?<=')[^']*(?=')|(?<![\"'])[^\\s\"'>]+)"

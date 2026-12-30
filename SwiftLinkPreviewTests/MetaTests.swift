@@ -188,4 +188,36 @@ class MetaTests: XCTestCase {
 
     }
 
+    // MARK: - Tag boundaries
+    func testTagOnSeveralLines() {
+
+        let result = slp.crawlMetaTags("<meta property=\"og:title\"\n  content=\"Title\">\n<meta\n  name=\"description\"\n  content=\"Text\"\n/>", result: Response())
+
+        XCTAssertEqual(result.title, "Title")
+        XCTAssertEqual(result.description, "Text")
+
+    }
+
+    func testContentWithGreaterThan() {
+
+        let result = slp.crawlMetaTags("<meta property=\"og:title\" content=\"A > B\"><meta content=\"C -> <b>D</b>\" name=\"description\" />", result: Response())
+
+        XCTAssertEqual(result.title, "A > B")
+        XCTAssertEqual(result.description, "C -> D")
+
+        XCTAssertEqual(slp.crawlMetaTags("<meta property=\"og:title\" content=\"C++ operator>=\">", result: Response()).title, "C++ operator>=")
+
+    }
+
+    func testTagAfterTagWithoutClosingQuote() {
+
+        for separator in ["", "\n"] {
+            let result = slp.crawlMetaTags("<meta name=\"description\" content=\"Broken>" + separator + "<meta property=\"og:title\" content=\"Title\">", result: Response())
+
+            XCTAssertEqual(result.title, "Title", separator)
+            XCTAssertNil(result.description, separator)
+        }
+
+    }
+
 }
