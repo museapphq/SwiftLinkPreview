@@ -347,7 +347,7 @@ extension SwiftLinkPreview {
             } else {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
-                        if response?.mimeType?.contains( "/html" ) ?? false {
+                        if response?.mimeType?.contains( "html" ) ?? false {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
