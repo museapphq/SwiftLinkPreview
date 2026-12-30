@@ -14,16 +14,18 @@ class Regex {
     static let openGraphImagePattern = "^(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
-    static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s][^']*(?='))[\"']"
-    // Skips a binding like :src='product.image'. Also skips a single-quoted template like '{{product.image}}', and a
-    // single-quoted inline image, which is often the placeholder of a data-src
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=(?<!:[\\w\\-]{0,30}src=)(?!'(?:\\s*data:|[^']*\\{\\{))" + quotedImageURLPattern + "(.*?)[/]?>"
+    // A single-quoted URL with "<" in it has no closing quote, and runs into the next tag
+    static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s<][^'<]*(?='))[\"']"
+    // Skips a binding like :src='product.image'. Also skips a single-quoted source that is a template, like
+    // '{{product.image}}', or a placeholder: an inline image, or any image with a data-src after it in the same tag
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=(?<!:[\\w\\-]{0,30}src=)(?!'(?:\\s*data:|[^']*(?:\\{\\{|'[^<>]*\\sdata-[\\w\\-]*src=)))" + quotedImageURLPattern + "(.*?)[/]?>"
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = Regex.openingTagPattern("meta")
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
-    static let metaTagContentPattern = "content=([\"'])(.*?)\\1"
+    // A single quote only ends the content if another attribute or the end of the tag follows. Otherwise it's an apostrophe
+    static let metaTagContentPattern = "content=([\"'])(.*?)\\1(?:(?<=\")|(?=\\s*(?:[\\w:\\-]+\\s*=|[\\w:\\-]*\\s*/?$)))"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
@@ -32,10 +34,10 @@ class Regex {
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
     // Replace the matches with "$1" to remove comments and scripts. Group 1 has a whole title or any other tag, to keep it:
-    // a "<script>" in a title or in the value of an attribute is text, not the start of a script. openingTagPattern can't
-    // be used here, because it ends a value at a "<script>". Like there, a quote only ends a value at the end of the attribute,
-    // and the groups are atomic to save memory
-    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>|(<title\\b.*?</title\\s*>|<[a-z](?>(?:(?>[^>=]+)|=\\s*(?:(?:\"[^\"]*\"|'[^']*')(?=[\\s/>]))?)*)>)"
+    // a "<script>" in a title or in the value of an attribute is text, not the start of a script. An SVG icon can have an
+    // empty "<title/>", which has no end tag. The rest is like openingTagPattern, which can't be used here because it
+    // doesn't allow a "<script>" in a value
+    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>|(<title(?:\\s[^>]*)?(?<!/)>.*?</title\\s*>|<[a-z](?>(?:(?>[^<>=]+)|=(?>(?:\\s*(?:\"[^\"]*\"|'[^']*')(?=\\s|/?>))?)|<(?![a-z/!]))*)(?:>|(?=<)))"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
     static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
