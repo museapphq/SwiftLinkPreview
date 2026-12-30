@@ -14,13 +14,14 @@ class Regex {
     static let openGraphImagePattern = "(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
-    // Finds the content after og:image", or anywhere in a meta tag with og:image as its property or name
-    static let secondaryImageTagPattern = "(og:image\"[^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
+    static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s][^']*(?='))[\"']"
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=" + quotedImageURLPattern + "(.*?)[/]?>"
+    // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
+    static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = Regex.openingTagPattern("meta")
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
-    static let metaTagContentPattern = "content=(\"(.*?)\")|('(.*?)')"
+    static let metaTagContentPattern = "content=([\"'])(.*?)\\1"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
@@ -28,6 +29,7 @@ class Regex {
     static let linkPattern = Regex.openingTagPattern("link")
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
+    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
     static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""

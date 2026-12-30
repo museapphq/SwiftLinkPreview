@@ -581,7 +581,11 @@ extension SwiftLinkPreview {
         // Remove those first, because cleanSource removes the opening tags that mark them
         result = self.crawIcon(self.cleanSource(source.deleteTagByPattern(Regex.inactivePattern)), result: result)
 
-        result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
+        // The same goes for meta tags and images. Keep the images in a noscript, because they are often the only
+        // ones with the URL of an image that a script loads
+        let activeHtmlCode = self.cleanSource(source.deleteTagByPattern(Regex.commentOrScriptPattern)).deleteTagByPattern(Regex.linkPattern).extendedTrim
+
+        result = self.crawlMetaTags(activeHtmlCode, result: result)
 
         var otherResponse = self.crawlTitle(sanitizedHtmlCode, result: result)
 
@@ -589,7 +593,7 @@ extension SwiftLinkPreview {
         
         otherResponse = self.crawlPrice(otherResponse.htmlCode, result: otherResponse.result)
 
-        return self.crawlImages(otherResponse.htmlCode, result: otherResponse.result)
+        return self.crawlImages(activeHtmlCode, result: otherResponse.result)
     }
 
     // Extract canonical URL
