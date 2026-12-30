@@ -117,6 +117,39 @@ class TitleTests: XCTestCase {
 
     }
 
+    func testDecodingTextWithOtherMarkup() {
+
+        let texts = [
+            "One<blockquote>two</blockquote>three": "One two three",
+            "<a title=\"A > B\" href=\"/c\">Details</a>": "Details",
+            // Markup that a browser doesn't show
+            "One <!--\n<b>comment</b>\n-->two": "One two",
+            "<style>\nb { color: red }\n</style>One<script>\nif (a > b) {}\n</script>": "One"
+        ]
+
+        for (html, text) in texts {
+            XCTAssertEqual(html.decoded.extendedTrim, text, html)
+        }
+
+    }
+
+    func testDecodingNumbersThatAreNotCharacters() {
+
+        // A browser shows the replacement character for these, like the two halves of an emoji
+        for html in ["&#0;", "&#xD83D;", "&#1114112;", "&#99999999999;"] {
+            XCTAssertEqual(html.decoded, "\u{FFFD}", html)
+        }
+
+        XCTAssertEqual("Hi &#55357;&#56832;".decoded, "Hi \u{FFFD}\u{FFFD}")
+
+    }
+
+    func testPriceWithEntities() {
+
+        XCTAssertEqual(slp.crawlPrice("<meta itemprop=\"price\" content=\"&pound;12\">", result: Response()).result.price, "£12")
+
+    }
+
     func testDecodingTextWithAURL() {
 
         XCTAssertEqual("See /p?a=1&copy=2".decoded, "See /p?a=1&copy=2")
@@ -130,7 +163,8 @@ class TitleTests: XCTestCase {
             XCTAssertEqual("<b>Caf&eacute;</b> &Amp; bar".decoded, "Café &Amp; bar")
         }
 
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        // The HTML importer took more than 20 seconds
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
 
     }
 

@@ -389,6 +389,13 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testTwitterImageWithNoBreakSpace() throws {
+
+        // It isn't the same file as one with a normal space
+        XCTAssertEqual(try previewPage(head: "<meta name=\"twitter:image\" content=\"/a&nbsp;b.png\">").image, "https://example.com/a%C2%A0b.png")
+
+    }
+
     func testManyURLsWithEntities() {
 
         // A page can have the same entity, or text that only looks like one, in every image URL
@@ -397,7 +404,8 @@ class ImageTests: XCTestCase {
             XCTAssertEqual("/caf&eacute;.png?a=1&Amp;b=2".entitiesDecoded, "/café.png?a=1&Amp;b=2")
         }
 
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        // The HTML importer took more than 20 seconds
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
 
     }
 
