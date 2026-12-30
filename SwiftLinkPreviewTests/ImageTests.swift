@@ -528,12 +528,25 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(head: "<meta property=\"og:title\" content=\"It's a 'title'\">").title, "It's a 'title'")
         XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='A \"title\"'>").title, "A \"title\"")
 
+        // An apostrophe that isn't escaped doesn't end the content
+        XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='John's Bakery'>").title, "John's Bakery")
+        XCTAssertEqual(try previewPage(head: "<meta content='The dogs' home' property='og:title' />").title, "The dogs' home")
+        XCTAssertEqual(try previewPage(head: "<meta name='description' content='It's fresh'>").description, "It's fresh")
+
+    }
+
+    func testImageWithMissingSingleQuote() throws {
+
+        // The text up to the next quote isn't an image
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='/broken><meta property='og:title' content='Title'>", body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(body: "<img src='/broken><img src='/a.png'>").images, ["https://example.com/a.png"])
+
     }
 
     func testSingleQuotedSourceThatIsNotAnImage() throws {
 
         // A placeholder for an image that a script loads
-        for url in ["data:image/gif;base64,R0lGODlhAQABAAAAACw=", " data:image/gif;base64,R0lGODlhAQABAAAAACw="] {
+        for url in ["data:image/gif;base64,R0lGODlhAQABAAAAACw=", " data:image/gif;base64,R0lGODlhAQABAAAAACw=", "/blank.gif"] {
             XCTAssertEqual(try previewPage(body: "<img src='\(url)' data-src=\"/a.png\">").images, ["https://example.com/a.png"], url)
         }
 
@@ -574,6 +587,13 @@ class ImageTests: XCTestCase {
 
         for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>", "<script>var i = html.indexOf(' src=\"');</script>\n<script type=\"text/template\">\n<img src='/pixel.gif'>\n</script>", "<a href=\"/other>The closing quote is missing</a><script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
             XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
+        }
+
+        // The start of the script has to be found after a broken tag, and after an SVG icon with an empty title
+        let script = "<script>\nvar root = \"/images/\";\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"
+
+        for tag in ["<a href=\"/other>The closing quote is missing</a>", "<link href=\"/a.css\"\n", "<svg><title/></svg>"] {
+            XCTAssertEqual(try previewPage(body: tag + script + "<svg><title>Star</title></svg>" + image).images, ["https://example.com/a.png"], tag)
         }
 
         for tag in ["<!--\n<meta property='og:image' content='/old.png'>\n<meta property='og:title' content='Old'>\n-->", "<script>\nvar tags = \"<meta property='og:image' content='/old.png'><meta property='og:title' content='Old'>\";\n</script>"] {
