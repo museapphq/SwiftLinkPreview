@@ -581,7 +581,12 @@ extension SwiftLinkPreview {
         // Remove those first, because cleanSource removes the opening tags that mark them
         result = self.crawIcon(self.cleanSource(source.deleteTagByPattern(Regex.inactivePattern)), result: result)
 
-        result = self.crawlMetaTags(sanitizedHtmlCode, result: result)
+        // The same goes for meta tags and images. Keep the images in a noscript, because they are often the only
+        // ones with the URL of an image that a script loads
+        let activeSource = source.replacingOccurrences(of: Regex.commentOrScriptPattern, with: "$1", options: .regularExpression)
+        let activeHtmlCode = self.cleanSource(activeSource).deleteTagByPattern(Regex.linkPattern).extendedTrim
+
+        result = self.crawlMetaTags(activeHtmlCode, result: result)
 
         var otherResponse = self.crawlTitle(sanitizedHtmlCode, result: result)
 
@@ -589,7 +594,7 @@ extension SwiftLinkPreview {
         
         otherResponse = self.crawlPrice(otherResponse.htmlCode, result: otherResponse.result)
 
-        return self.crawlImages(otherResponse.htmlCode, result: otherResponse.result)
+        return self.crawlImages(activeHtmlCode, result: otherResponse.result)
     }
 
     // Extract canonical URL
@@ -779,7 +784,7 @@ extension SwiftLinkPreview {
                     result.image = imgs.first
                 } else {
                     // If no OpenGraph image found pick any from <img/> tag to show.
-                    let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2)
+                    let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2).filter { !$0.isEmpty }
                     if !values.isEmpty {
                         let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
                         result.images = imgs

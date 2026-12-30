@@ -471,6 +471,200 @@ class ImageTests: XCTestCase {
 
     }
 
+    // MARK: - Single quotes
+    func testImageTagWithSingleQuotes() throws {
+
+        for tag in ["<img src='/photo.jpg'>", "<img class=\"a\" src='/photo.jpg' alt=\"\"/>", "<img alt='27\" monitor' src='/photo.jpg'>", "<img class='lazy' data-src='/photo.jpg'>"] {
+            XCTAssertEqual(try previewPage(body: tag).image, "https://example.com/photo.jpg", tag)
+        }
+
+        XCTAssertEqual(try previewPage(body: "<img src='/a.png'><img src=\"/b.png\"><img src='/c.png'>").images, ["https://example.com/a.png", "https://example.com/b.png", "https://example.com/c.png"])
+
+    }
+
+    func testOpenGraphImageWithSingleQuotes() throws {
+
+        // Only an image with a known extension is found by crawlMetaTags. crawlImages finds the other one
+        for url in ["https://example.com/photo.jpg", "https://example.com/photo?id=1"] {
+            for tag in ["<meta property='og:image' content='\(url)'>", "<meta property=\"og:image\" content='\(url)' />", "<meta property='og:image' content=\"\(url)\">", "<meta content='\(url)' property='og:image'>"] {
+                let result = try previewPage(head: tag, body: "<img src=\"/other.png\">")
+
+                XCTAssertEqual(result.image, url, tag)
+                XCTAssertEqual(result.images, [url], tag)
+            }
+        }
+
+    }
+
+    func testShortURLsWithSingleQuotes() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='a'><meta property='og:title' content='Title'>").images, ["https://example.com/blog/a"])
+        XCTAssertEqual(try previewPage(body: "<img src='a' alt='Photo'>").images, ["https://example.com/blog/a"])
+
+        for url in ["", " "] {
+            XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='\(url)'>", body: "<img src='\(url)' alt='Photo'><img src='/b.png'>").images, ["https://example.com/b.png"], url.debugDescription)
+        }
+
+    }
+
+    func testOtherMetaTagsWithSingleQuotes() throws {
+
+        for (property, content) in [("'", "'"), ("\"", "'"), ("'", "\"")] {
+            let head = [("property", "og:title", "The title"), ("name", "description", "The description"), ("name", "twitter:image", "/a.png"), ("property", "og:video", "/a.mp4")].map {
+                "<meta \($0.0)=\(property)\($0.1)\(property) content=\(content)\($0.2)\(content)>"
+            }.joined()
+            let result = try previewPage(head: head)
+
+            XCTAssertEqual(result.title, "The title", head)
+            XCTAssertEqual(result.description, "The description", head)
+            XCTAssertEqual(result.image, "https://example.com/a.png", head)
+            XCTAssertEqual(result.video, "https://example.com/a.mp4", head)
+        }
+
+    }
+
+    func testMetaTagWithOtherQuotesInContent() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:title\" content=\"It's a 'title'\">").title, "It's a 'title'")
+        XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='A \"title\"'>").title, "A \"title\"")
+
+        // An apostrophe that isn't escaped doesn't end the content
+        XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='John's Bakery'>").title, "John's Bakery")
+        XCTAssertEqual(try previewPage(head: "<meta content='The dogs' home' property='og:title' />").title, "The dogs' home")
+        XCTAssertEqual(try previewPage(head: "<meta name='description' content='It's fresh'>").description, "It's fresh")
+        XCTAssertEqual(try previewPage(head: "<meta content='Today's special = free shipping' property=\"og:title\">").title, "Today's special = free shipping")
+
+        // An attribute without a value can follow the content
+        for property in ["property='og:title'", "property=\"og:title\""] {
+            XCTAssertEqual(try previewPage(head: "<meta content='The title' data-next-head \(property) />").title, "The title", property)
+        }
+
+    }
+
+    func testImageWithMissingSingleQuote() throws {
+
+        // The text up to the next quote isn't an image
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='/broken><meta property='og:title' content='Title'>", body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(body: "<img src='/broken><img src='/a.png'>").images, ["https://example.com/a.png"])
+
+    }
+
+    func testImageWithApostropheInURL() throws {
+
+        // The text up to the apostrophe isn't an image. crawlMetaTags finds the whole URL
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='/uploads/O'Brien.jpg'>", body: "<img src=\"/a.png\">").images, ["https://example.com/uploads/O'Brien.jpg"])
+        XCTAssertEqual(try previewPage(body: "<img src='/uploads/O'Brien.jpg'><img src='/a.png'>").images, ["https://example.com/a.png"])
+
+    }
+
+    func testImageInAnAttribute() throws {
+
+        // The image is only shown when the button is clicked
+        for content in ["\"<b>Help</b><img src='/help.png'>\"", "'<b>Help</b><img src=\"/help.png\">'"] {
+            XCTAssertEqual(try previewPage(body: "<button data-bs-content=\(content)>Help</button><img src='/a.png'>").images, ["https://example.com/a.png"], content)
+            XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-bs-content=\(content)>").images, ["https://example.com/a.png"], content)
+            XCTAssertEqual(try previewPage(body: "<img :src='product.image' data-bs-content=\(content)><img src='/a.png'>").images, ["https://example.com/a.png"], content)
+        }
+
+    }
+
+    func testSingleQuotedSourceThatIsNotAnImage() throws {
+
+        // A placeholder for an image that a script loads
+        for url in ["data:image/gif;base64,R0lGODlhAQABAAAAACw=", " data:image/gif;base64,R0lGODlhAQABAAAAACw=", "/blank.gif"] {
+            XCTAssertEqual(try previewPage(body: "<img src='\(url)' data-src=\"/a.png\">").images, ["https://example.com/a.png"], url)
+        }
+
+        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
+        for name in ["data-lazy-src", "data-lazysrc", "data-flickity-lazyload-src", "data-orig-src", "data-wpfc-original-src"] {
+            for attributes in ["src='/blank.gif' \(name)=\"/a.png\"", "src='/blank.gif' \(name)='/a.png'", "\(name)='/a.png'"] {
+                XCTAssertEqual(try previewPage(body: "<img \(attributes)>").images, ["https://example.com/a.png"], attributes)
+            }
+        }
+
+        XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
+
+        // It's the only image if the data-src isn't one
+        for url in ["", "/full/{{product.id}}.png", "/a_{width}x.png", "data:image/gif;base64,R0lGODlhAQABAAAAACw="] {
+            XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-src='\(url)'>").images, ["https://example.com/a.png"], url)
+        }
+
+        // The other image isn't a replacement for the source
+        for name in ["data-thumb-src", "data-hover-src"] {
+            for attributes in ["src='/a.png' \(name)='/b.png'", "\(name)='/b.png' src='/a.png'", "\(name)='/b.png' src=\"/a.png\""] {
+                XCTAssertEqual(try previewPage(body: "<img \(attributes)>").images, ["https://example.com/a.png"], attributes)
+            }
+        }
+
+        // A formula isn't a template
+        for tag in ["<img src='/render?tex=x_{2}'>", "<img src='/blank.gif' data-src='/render?tex=x_{2}'>"] {
+            XCTAssertEqual(try previewPage(body: tag).images, ["https://example.com/render?tex=x_%7B2%7D"], tag)
+        }
+
+        // An expression that a script replaces with a URL
+        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'", "src='/img/{{product.id}}.png'", "data-src='/a_{width}x.png'"] {
+            XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
+            XCTAssertEqual(try previewPage(body: "<img \(source) src=\"/a.png\">").images, ["https://example.com/a.png"], source)
+        }
+
+        // In double quotes, the first source is still the image, whatever its name is
+        XCTAssertEqual(try previewPage(body: "<img data-thumb-src=\"/b.png\" src='/a.png'>").images, ["https://example.com/b.png"])
+        XCTAssertEqual(try previewPage(body: "<img src=\"/blank.gif\" data-src=\"/a.png\">").images, ["https://example.com/blank.gif"])
+        XCTAssertEqual(try previewPage(body: "<img data-src=\"/a_{width}x.png\" src=\"/a.png\">").images, ["https://example.com/a_%7Bwidth%7Dx.png"])
+
+    }
+
+    func testLongURLThatIsNotAnOpenGraphImage() {
+
+        // This takes a few milliseconds, or more than a minute if the time grows with the square of the length
+        let url = "data:image/png;base64," + String(repeating: "A", count: 100_000)
+        let start = ProcessInfo.processInfo.systemUptime
+
+        XCTAssertFalse(url.isOpenGraphImage())
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 10)
+
+    }
+
+    func testTextThatLooksLikeAScriptTag() throws {
+
+        // The script tag in the text isn't a tag, so the tags between it and the real script are active
+        let texts = ["<title>How the <script> tag works</title>\n", "<title>Where to put <link> and <script> tags</title>\n", "<meta name=\"description\" content=\"How the <script> tag works\">\n", "<meta name='description' content='How the <b> and <script> tags work'>\n"]
+        let script = "\n<script>\n" + String(repeating: "var a = 1;\n", count: 20_000) + "var tag = \"<img src='/pixel.gif'>\";\n</script>"
+
+        for text in texts {
+            XCTAssertEqual(try previewPage(head: text + openGraphImage("/a.png") + script).images, ["https://example.com/a.png"], text)
+            XCTAssertEqual(try previewPage(head: text + script, body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"], text)
+        }
+
+    }
+
+    func testTagsThatAreNotActive() throws {
+
+        let image = "<img src=\"/a.png\">"
+
+        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>", "<script>var i = html.indexOf(' src=\"');</script>\n<script type=\"text/template\">\n<img src='/pixel.gif'>\n</script>", "<a href=\"/other>The closing quote is missing</a><script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
+            XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
+        }
+
+        // The start of the script has to be found after a broken tag, and after an SVG icon with an empty title
+        let script = "<script>\nvar root = \"/images/\";\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"
+
+        for tag in ["<a href=\"/other>The closing quote is missing</a>", "<link href=\"/a.css\"\n", "<svg><title/></svg>"] {
+            XCTAssertEqual(try previewPage(body: tag + script + "<svg><title>Star</title></svg>" + image).images, ["https://example.com/a.png"], tag)
+        }
+
+        // An image in a noscript is often the only one with the URL of an image that a script loads
+        XCTAssertEqual(try previewPage(body: "<noscript>\n<img src='/a.png'>\n</noscript>").images, ["https://example.com/a.png"])
+
+        for tag in ["<!--\n<meta property='og:image' content='/old.png'>\n<meta property='og:title' content='Old'>\n-->", "<script>\nvar tags = \"<meta property='og:image' content='/old.png'><meta property='og:title' content='Old'>\";\n</script>"] {
+            let result = try previewPage(head: tag, body: image)
+
+            XCTAssertEqual(result.images, ["https://example.com/a.png"], tag)
+            XCTAssertEqual(result.title, "A page with images", tag)
+        }
+
+    }
+
     // MARK: - Redirects
     func testImageWhenOnlyGETIsRedirected() throws {
 
