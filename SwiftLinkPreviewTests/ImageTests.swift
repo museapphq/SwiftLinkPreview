@@ -364,12 +364,12 @@ class ImageTests: XCTestCase {
     func testNamedEntitiesOfEveryKind() {
 
         // An ASCII character, a digit in the name, an invisible character, one beyond U+FFFF and two at once
-        XCTAssertEqual("a&num;b".urlEntitiesDecoded, "a#b")
-        XCTAssertEqual("a&semi;b".urlEntitiesDecoded, "a;b")
-        XCTAssertEqual("a&frac12;b".urlEntitiesDecoded, "a½b")
-        XCTAssertEqual("a&ZeroWidthSpace;b".urlEntitiesDecoded, "a\u{200B}b")
-        XCTAssertEqual("a&Afr;b".urlEntitiesDecoded, "a\u{1D504}b")
-        XCTAssertEqual("a&NotEqualTilde;b".urlEntitiesDecoded, "a\u{2242}\u{338}b")
+        XCTAssertEqual("a&num;b".entitiesDecoded, "a#b")
+        XCTAssertEqual("a&semi;b".entitiesDecoded, "a;b")
+        XCTAssertEqual("a&frac12;b".entitiesDecoded, "a½b")
+        XCTAssertEqual("a&ZeroWidthSpace;b".entitiesDecoded, "a\u{200B}b")
+        XCTAssertEqual("a&Afr;b".entitiesDecoded, "a\u{1D504}b")
+        XCTAssertEqual("a&NotEqualTilde;b".entitiesDecoded, "a\u{2242}\u{338}b")
 
     }
 
@@ -394,7 +394,7 @@ class ImageTests: XCTestCase {
         // A page can have the same entity, or text that only looks like one, in every image URL
         let start = Date()
         for _ in 0 ..< 2000 {
-            XCTAssertEqual("/caf&eacute;.png?a=1&Amp;b=2".urlEntitiesDecoded, "/café.png?a=1&Amp;b=2")
+            XCTAssertEqual("/caf&eacute;.png?a=1&Amp;b=2".entitiesDecoded, "/café.png?a=1&Amp;b=2")
         }
 
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)

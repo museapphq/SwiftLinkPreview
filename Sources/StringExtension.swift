@@ -7,16 +7,6 @@
 //
 import Foundation
 
-#if os(iOS) || os(watchOS) || os(tvOS)
-
-    import UIKit
-
-#elseif os(OSX)
-
-    import Cocoa
-
-#endif
-
 extension String {
 
     // Trim
@@ -34,64 +24,55 @@ extension String {
 
     }
 
-    // Printable ASCII with no "&" or "<" at all, even a literal one as in "AT&T".
-    // The HTML importer changes such a string only by collapsing spaces.
-    var isPlainText: Bool {
-
-        return self.utf8.allSatisfy { (0x20...0x7E).contains($0) && $0 != UInt8(ascii: "&") && $0 != UInt8(ascii: "<") }
-
-    }
-
-    // Decode HTML entities
+    // Decode HTML text: remove its tags and decode its entities
     var decoded: String {
 
-        // The HTML importer can take seconds, because it may start WebKit in a helper process
-        guard !self.isPlainText else { return self }
-
-        let encodedData = self.data(using: String.Encoding.utf8)!
-        let attributedOptions: [NSAttributedString.DocumentReadingOptionKey: Any] =
-            [
-            .documentType: NSAttributedString.DocumentType.html,
-            .characterEncoding: NSNumber(value: String.Encoding.utf8.rawValue)
-        ]
-
-        do {
-
-            let attributedString = try NSAttributedString(data: encodedData, options: attributedOptions, documentAttributes: nil)
-
-            return attributedString.string
-
-        } catch _ {
-
-            return self
-
-        }
+        // A line break or a block separates words, but a tag like <b> doesn't
+        return self.replacingOccurrences(of: Regex.separatingTagPattern, with: " ", options: .regularExpression)
+            .deleteTagByPattern(Regex.textTagPattern)
+            .entitiesDecoded
 
     }
 
-    // Decode the HTML entities in a URL from an attribute, like "&amp;", "&eacute;" or "&#038;".
-    // `decoded` can't be used for a URL: it also changes text that only looks like an entity, like "&copy=2",
-    // and the HTML importer can time out in the background
-    var urlEntitiesDecoded: String {
+    // Decode the HTML entities in text or in a URL, like "&amp;", "&eacute;" or "&#038;", the way a browser decodes an
+    // attribute. Text that only looks like an entity, like "&copy=2", stays as it is
+    var entitiesDecoded: String {
 
+        guard let regex = try? NSRegularExpression(pattern: Regex.entityPattern) else { return self }
+
+        let text = self as NSString
         var result = ""
-        var rest = self[...]
+        var end = 0
 
-        while let range = rest.range(of: "&([A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);", options: .regularExpression) {
-            let name = String(rest[range].dropFirst().dropLast())
-            var character = namedEntities[name]
-
-            if name.hasPrefix("#") {
-                let number = name.dropFirst().lowercased()
-                let code = number.hasPrefix("x") ? UInt32(number.dropFirst(), radix: 16) : UInt32(number)
-                character = code.flatMap { Unicode.Scalar($0) }.map { String($0) }
-            }
-
-            result += rest[..<range.lowerBound] + (character ?? String(rest[range]))
-            rest = rest[range.upperBound...]
+        for match in regex.matches(in: self, range: NSRange(location: 0, length: text.length)) {
+            let entity = text.substring(with: match.range)
+            result += text.substring(with: NSRange(location: end, length: match.range.location - end))
+            result += entity.entityCharacter ?? entity
+            end = match.range.location + match.range.length
         }
 
-        return result + rest
+        return result + text.substring(from: end)
+
+    }
+
+    // The character of a single entity, or nil if there is no such entity
+    private var entityCharacter: String? {
+
+        let name = self.dropFirst().prefix { $0 != ";" }
+
+        guard name.hasPrefix("#") else {
+            return self.hasSuffix(";") || namesWithoutSemicolon.contains(String(name)) ? namedEntities[String(name)] : nil
+        }
+
+        let number = name.dropFirst().lowercased()
+        guard let code = number.hasPrefix("x") ? UInt32(number.dropFirst(), radix: 16) : UInt32(number) else { return nil }
+
+        // These numbers are Windows-1252 characters, like "&#146;" for "’"
+        if (0x80...0x9F).contains(code), let character = String(bytes: [UInt8(code)], encoding: .windowsCP1252) {
+            return character
+        }
+
+        return Unicode.Scalar(code).map { String($0) }
 
     }
 
@@ -398,3 +379,12 @@ private let namedEntityList = """
     yfr:1D536 yicy:457 yopf:1D56A yscr:1D4CE yucy:44E yuml:FF zacute:17A zcaron:17E zcy:437 zdot:17C zeetrf:2128 zeta:3B6 zfr:1D537 zhcy:436
     zigrarr:21DD zopf:1D56B zscr:1D4CF zwj:200D zwnj:200C
     """
+
+// The names in the HTML standard that also work without a ";"
+private let namesWithoutSemicolon = Set("""
+    AElig AMP Aacute Acirc Agrave Aring Atilde Auml COPY Ccedil ETH Eacute Ecirc Egrave Euml GT Iacute Icirc Igrave Iuml LT Ntilde Oacute Ocirc Ograve
+    Oslash Otilde Ouml QUOT REG THORN Uacute Ucirc Ugrave Uuml Yacute aacute acirc acute aelig agrave amp aring atilde auml brvbar ccedil cedil cent
+    copy curren deg divide eacute ecirc egrave eth euml frac12 frac14 frac34 gt iacute icirc iexcl igrave iquest iuml laquo lt macr micro middot nbsp
+    not ntilde oacute ocirc ograve ordf ordm oslash otilde ouml para plusmn pound quot raquo reg sect shy sup1 sup2 sup3 szlig thorn times uacute
+    ucirc ugrave uml uuml yacute yen yuml
+    """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) })

@@ -40,6 +40,11 @@ class Regex {
     static let metaTagContentPattern = "content=([\"'])(.*?)\\1(?:(?<=\")|(?=[^\"']*(?:=\\s*[\"']|$)))"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
+    // A tag in text. A "<" that isn't followed by a letter is part of the text
+    static let textTagPattern = "</?[A-Za-z][^>]*>"
+    static let separatingTagPattern = "(?i)</?(?:br|hr|p|div|li|h[1-6]|t[dhr])\\b[^>]*>"
+    // An entity needs a ";" if a "=" follows, as in "?a=1&copy=2"
+    static let entityPattern = "&(?:#[0-9]+;?|#[xX][0-9A-Fa-f]+;?|[A-Za-z][A-Za-z0-9]*+(?:;|(?!=)))"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
     static let inlineScriptPattern = "<script(.*?)>(.*?)</script>"
     static let linkPattern = Regex.openingTagPattern("link")
