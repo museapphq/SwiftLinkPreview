@@ -120,7 +120,7 @@ open class SwiftLinkPreview: NSObject {
                     successResponseQueue(result)
                 } else {
 
-                    self.unshortenURL(url, cancellable: cancellable, completion: { unshortened in
+                    self.unshortenURL(url, cancellable: cancellable, completion: { unshortened, isPage in
                         if var result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
                             result.url = url
                             self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
@@ -132,7 +132,8 @@ open class SwiftLinkPreview: NSObject {
                             result.finalUrl = self.extractInURLRedirectionIfNeeded(unshortened)
                             result.canonicalUrl = self.extractCanonicalURL(unshortened)
 
-                            self.extractInfo(response: result, cancellable: cancellable, completion: {
+                            // Only the unshortened URL is known to be a page, not another one from its query
+                            self.extractInfo(response: result, isPage: isPage && result.finalUrl == unshortened, cancellable: cancellable, completion: {
                                 result.finalUrl = $0.finalUrl
                                 result.canonicalUrl = $0.canonicalUrl
                                 // Only the host: the links on the page are already resolved against its own base
@@ -320,8 +321,9 @@ extension SwiftLinkPreview {
     }
 
     // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
-    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
-    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum.
+    // The completion also gets whether the URL is known to lead to a web page, which even a link to a .jpg can do
+    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL, Bool) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         if cancellable.isCancelled {return}
 
@@ -380,10 +382,13 @@ extension SwiftLinkPreview {
                                     }
                                 }
 
+                                // Not the type of the HEAD: a server that doesn't support HEAD can answer it with an error page
+                                let isPage = response?.mimeType?.contains( "/html" ) ?? false
+
                                 // Not pageURL: extractInfo follows the redirect itself, and the page is cached for this URL
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
-                                        completion( url )
+                                        completion( url, isPage )
                                     }
                                 }
                             } ).resume()
@@ -391,7 +396,7 @@ extension SwiftLinkPreview {
                         else {
                             self.workQueue.async {
                                 if !cancellable.isCancelled {
-                                    completion( url )
+                                    completion( url, false )
                                 }
                             }
                             strongTask = nil
@@ -404,7 +409,7 @@ extension SwiftLinkPreview {
                 } else {
                     self.workQueue.async {
                         if !cancellable.isCancelled {
-                            completion(url)
+                            completion(url, false)
                         }
                     }
                     strongTask = nil
@@ -415,8 +420,8 @@ extension SwiftLinkPreview {
         task.resume()
     }
 
-    // Extract HTML code and the information contained on it
-    fileprivate func extractInfo(response: Response, cancellable: Cancellable, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // Extract HTML code and the information contained on it. A URL with an image extension is an image, unless it is known to be a page
+    fileprivate func extractInfo(response: Response, isPage: Bool, cancellable: Cancellable, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         guard !cancellable.isCancelled, let url = response.finalUrl else { return }
 
@@ -431,7 +436,7 @@ extension SwiftLinkPreview {
             return (true, data, urlResponse)
         }
 
-        if url.absoluteString.isImage() {
+        if !isPage, url.absoluteString.isImage() {
             var result = response
 
             result.title = ""
