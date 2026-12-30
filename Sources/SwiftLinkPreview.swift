@@ -841,7 +841,8 @@ extension SwiftLinkPreview {
 
         let encoded = string.invalidURLCharactersEncoded
         guard URL(string: encoded)?.scheme == nil else {
-            // Encode the rest too, or URL(string:) can encode the new escapes again. A host isn't percent-encoded
+            // Encode every invalid character after the host, not only the letter. If one is left, URL(string:) can
+            // encode the valid escapes a second time. A host isn't percent-encoded
             guard string.utf8.contains(where: { $0 > 0x7F }),
                 let host = string.range(of: "^[^:/?#]+:(//[^/?#]*)?", options: .regularExpression)
                 else { return string }
