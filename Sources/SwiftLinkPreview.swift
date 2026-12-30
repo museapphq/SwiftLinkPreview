@@ -114,13 +114,10 @@ open class SwiftLinkPreview: NSObject {
             workQueue.async {
                 if cancellable.isCancelled {return}
 
-                // Another URL can lead to the same page, so a cached response can have that URL
-                if var result = self.cache.slp_getCachedResponse(url: url.absoluteString) {
-                    result.url = url
-                    successResponseQueue(result)
-                } else {
+                // If extractInfo finds a refresh, this starts again with the URL that the page refreshes to
+                func previewPage(at link: URL, refreshed: Set<URL>, onError: @escaping (PreviewError) -> Void) {
 
-                    self.unshortenURL(url, cancellable: cancellable, completion: { unshortened, pageURL in
+                    self.unshortenURL(link, refreshed: refreshed, cancellable: cancellable, completion: { unshortened, pageURL, refreshed in
                         if var result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
                             result.url = url
                             self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
@@ -135,7 +132,9 @@ open class SwiftLinkPreview: NSObject {
                             // The final URL can come from the query, and then it isn't known to be a page, unless the page has that URL
                             let isPage = pageURL != nil && [unshortened, pageURL].contains(result.finalUrl)
 
-                            self.extractInfo(response: result, isPage: isPage, cancellable: cancellable, completion: {
+                            self.extractInfo(response: result, isPage: isPage, refreshed: refreshed, cancellable: cancellable, onRefresh: { redirectURL, previewWithoutRefresh in
+                                previewPage(at: redirectURL, refreshed: refreshed.union([redirectURL]), onError: { _ in previewWithoutRefresh() })
+                            }, completion: {
                                 result.finalUrl = $0.finalUrl
                                 result.canonicalUrl = $0.canonicalUrl
                                 // Only the host: the links on the page are already resolved against its own base
@@ -153,9 +152,17 @@ open class SwiftLinkPreview: NSObject {
                                 self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
 
                                 successResponseQueue(result)
-                            }, onError: errorResponseQueue)
+                            }, onError: onError)
                         }
-                    }, onError: errorResponseQueue)
+                    }, onError: onError)
+                }
+
+                // Another URL can lead to the same page, so a cached response can have that URL
+                if var result = self.cache.slp_getCachedResponse(url: url.absoluteString) {
+                    result.url = url
+                    successResponseQueue(result)
+                } else {
+                    previewPage(at: url, refreshed: [], onError: errorResponseQueue)
                 }
             }
         } else {
@@ -322,10 +329,37 @@ extension SwiftLinkPreview {
         return source as String?
     }
 
-    // Unshorten URL by following redirections. A page can refresh to itself, to a page that refreshes back to it, or to a
-    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum.
-    // The completion also gets the URL of the web page that it leads to, if it is known to. Even a link to a .jpg can do that
-    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL> = [], cancellable: Cancellable, completion: @escaping (URL, URL?) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // The URL that a page refreshes to. A page can refresh to itself, to a page that refreshes back to it, or to a
+    // new URL every time, so each of the refreshed URLs is only followed once, up to a maximum
+    private func refreshURL(in source: String?, pageURL: URL, refreshed: Set<URL>) -> URL? {
+
+        // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
+        guard refreshed.count < Self.maximumRefreshes, let html = source?.deleteTagByPattern( Regex.inactivePattern ) else { return nil }
+
+        var page = Response()
+        page.finalUrl = pageURL
+
+        for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
+            if Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
+               let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
+               let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
+               // The refresh is relative to the base tag before it. A browser hasn't read a later one yet
+               let start = html.range( of: meta )?.lowerBound,
+               let redirectURL = URL( string: self.addImagePrefixIfNeeded( redirectString, result: self.crawlMetaBase( String( html[..<start] ), result: page ) ) ),
+               // A refresh can also open an app, and then the page itself is the only one to preview
+               ["http", "https"].contains( redirectURL.scheme?.lowercased() ),
+               redirectURL != pageURL, !refreshed.contains( redirectURL ) {
+                return redirectURL
+            }
+        }
+
+        return nil
+    }
+
+    // Unshorten URL by following redirections and refreshes.
+    // The completion also gets the URL of the web page that it leads to, if it is known to, and the refreshed URLs.
+    // Even a link to a .jpg can lead to a page
+    fileprivate func unshortenURL(_ url: URL, refreshed: Set<URL>, cancellable: Cancellable, completion: @escaping (URL, URL?, Set<URL>) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         if cancellable.isCancelled {return}
 
@@ -347,9 +381,17 @@ extension SwiftLinkPreview {
             } else {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
-                        // An image link is only loaded if it is known to be a page, so look for XHTML too. Other links are always loaded
+                        let isImageLink = url.absoluteString.isImage()
+
+                        // If HEAD is an error, its type says nothing about the link, which can be a large file. So don't load it twice:
+                        // extractInfo loads it and looks for a refresh too, unless it is an image link or has another link in its query
+                        let isErrorOfHEAD = (response as? HTTPURLResponse).map { $0.statusCode >= 400 } ?? false
+                        let isLoadedLater = !isImageLink && self.extractInURLRedirectionIfNeeded( url ) == url
+
+                        // extractInfo only loads a final URL with an image extension if this GET shows that it is a page, so XHTML
+                        // needs this GET too. It loads any other final URL without it
                         let mimeType = response?.mimeType ?? ""
-                        if mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && url.absoluteString.isImage() ) {
+                        if !( isErrorOfHEAD && isLoadedLater ), mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && isImageLink ) {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
@@ -366,24 +408,9 @@ extension SwiftLinkPreview {
                                 // The GET can be redirected even if the HEAD wasn't
                                 let pageURL = response?.url ?? url
 
-                                // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
-                                if let html = self.decodePage( data, response: response )?.deleteTagByPattern( Regex.inactivePattern ) {
-                                    var page = Response()
-                                    page.finalUrl = pageURL
-
-                                    for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
-                                        if refreshed.count < Self.maximumRefreshes,
-                                           Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
-                                           let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
-                                           let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
-                                           // The refresh is relative to the base tag before it. A browser hasn't read a later one yet
-                                           let start = html.range( of: meta )?.lowerBound,
-                                           let redirectURL = URL( string: self.addImagePrefixIfNeeded( redirectString, result: self.crawlMetaBase( String( html[..<start] ), result: page ) ) ),
-                                           redirectURL != pageURL, !refreshed.contains( redirectURL ) {
-                                            self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
-                                            return
-                                        }
-                                    }
+                                if let redirectURL = self.refreshURL( in: self.decodePage( data, response: response ), pageURL: pageURL, refreshed: refreshed ) {
+                                    self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
+                                    return
                                 }
 
                                 // Not the type of the HEAD: a server that doesn't support HEAD can answer it with an error page
@@ -392,7 +419,7 @@ extension SwiftLinkPreview {
                                 // Not pageURL: extractInfo follows the redirect itself, and the page is cached for this URL
                                 self.workQueue.async {
                                     if !cancellable.isCancelled {
-                                        completion( url, isPage ? pageURL : nil )
+                                        completion( url, isPage ? pageURL : nil, refreshed )
                                     }
                                 }
                             } ).resume()
@@ -400,7 +427,7 @@ extension SwiftLinkPreview {
                         else {
                             self.workQueue.async {
                                 if !cancellable.isCancelled {
-                                    completion( url, nil )
+                                    completion( url, nil, refreshed )
                                 }
                             }
                             strongTask = nil
@@ -413,7 +440,7 @@ extension SwiftLinkPreview {
                 } else {
                     self.workQueue.async {
                         if !cancellable.isCancelled {
-                            completion(url, nil)
+                            completion(url, nil, refreshed)
                         }
                     }
                     strongTask = nil
@@ -424,8 +451,10 @@ extension SwiftLinkPreview {
         task.resume()
     }
 
-    // Extract HTML code and the information contained on it. A URL with an image extension is an image, unless it is known to be a page
-    fileprivate func extractInfo(response: Response, isPage: Bool, cancellable: Cancellable, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
+    // Extract HTML code and the information contained on it, unless the page refreshes to another one.
+    // Then onRefresh gets that URL, and a closure that extracts the information anyway if the URL has no preview.
+    // A URL with an image extension is an image, unless it is known to be a page
+    fileprivate func extractInfo(response: Response, isPage: Bool, refreshed: Set<URL>, cancellable: Cancellable, onRefresh: @escaping (URL, @escaping () -> Void) -> Void, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         guard !cancellable.isCancelled, let url = response.finalUrl else { return }
 
@@ -500,6 +529,16 @@ extension SwiftLinkPreview {
 
             if !cancellable.isCancelled {
                 if let source = self.decodePage(data, response: httpResponse) {
+                    // unshortenURL can skip the search for a refresh, for example if HEAD isn't HTML, so look for one here too.
+                    // The type can also be application/xhtml+xml
+                    if httpResponse.mimeType?.contains("html") ?? false,
+                        let redirectURL = self.refreshURL(in: source, pageURL: httpResponse.url ?? url, refreshed: refreshed) {
+                        onRefresh(redirectURL) {
+                            self.parseHtmlString(source, response: response, completion: completion)
+                        }
+                        return
+                    }
+
                     self.parseHtmlString(source, response: response, completion: completion)
                 } else {
                     onError(.parseError(url.absoluteString))

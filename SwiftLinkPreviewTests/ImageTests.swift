@@ -116,7 +116,7 @@ class ImageTests: XCTestCase {
     // MARK: - Relative URLs
     // Preview a page that is served locally, so the result doesn't depend on the network
     // Refreshes and redirects are listed by the path of the page that has them
-    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], statusOfHEAD: Int = 200, contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", contentTypeOfSecondGET: String? = nil, encoding: String.Encoding = .utf8, cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], statusOfHEAD: Int = 200, contentTypeOfHEAD: String? = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", contentTypeOfSecondGET: String? = nil, encoding: String.Encoding = .utf8, cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
 
         PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
         PageStub.refreshes = refreshes
@@ -127,6 +127,7 @@ class ImageTests: XCTestCase {
         PageStub.contentTypeOfSecondGET = contentTypeOfSecondGET
         PageStub.encoding = encoding
         PageStub.userAgentsOfGET = []
+        PageStub.pathsOfHEAD = []
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PageStub.self]
@@ -629,15 +630,26 @@ class ImageTests: XCTestCase {
 
     func testCachedResponseHasTheRequestedURL() throws {
 
-        let cache = InMemoryCache()
         let refreshes = ["/old/post": "0; url=/next", "/other/post": "0; url=/next"]
 
-        // The second page is cached because the first one refreshes to it, and the third one refreshes to it too
-        for url in ["https://example.com/old/post", "https://example.com/next", "https://example.com/other/post"] {
-            let result = try previewPage(at: url, refreshes: refreshes, cache: cache)
+        for contentType in ["text/html", "text/plain"] {
+            let cache = InMemoryCache()
 
-            XCTAssertEqual(result.url?.absoluteString, url)
-            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next")
+            // The second page is cached because the first one refreshes to it, and the third one refreshes to it too
+            for (url, paths) in [("https://example.com/old/post", ["/old/post", "/next"]), ("https://example.com/next", []), ("https://example.com/other/post", ["/other/post", "/next"])] {
+                let result = try previewPage(at: url, refreshes: refreshes, contentTypeOfHEAD: contentType, cache: cache)
+
+                XCTAssertEqual(result.url?.absoluteString, url, contentType)
+                XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next", contentType)
+                XCTAssertEqual(PageStub.pathsOfHEAD, paths, contentType)
+
+                for cachedURL in [url, "https://example.com/next"] {
+                    XCTAssertEqual(cache.slp_getCachedResponse(url: cachedURL)?.finalUrl?.absoluteString, "https://example.com/next", contentType)
+                }
+            }
+
+            // The third one uses the cached response for /next. It only downloads /next to look for a refresh, if HEAD is HTML
+            XCTAssertEqual(PageStub.userAgentsOfGET.count, contentType == "text/html" ? 2 : 1, contentType)
         }
 
     }
@@ -658,6 +670,108 @@ class ImageTests: XCTestCase {
             XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post", content)
             XCTAssertEqual(result.image, "https://example.com/next/a.png", content)
         }
+
+    }
+
+    func testMetaRefreshWhenHEADIsNotHTML() throws {
+
+        // Some servers answer HEAD without a type or with another one, and GET with the page
+        for contentType in [nil, "text/plain", "application/json"] {
+            let name = contentType ?? "no type"
+            let result = try previewPage(at: "https://example.com/old/post", head: openGraphImage("a.png"), refreshes: ["/old/post": "0; url=/next/post"], contentTypeOfHEAD: contentType)
+
+            XCTAssertEqual(result.url?.absoluteString, "https://example.com/old/post", name)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post", name)
+            XCTAssertEqual(result.title, "A page with images", name)
+            XCTAssertEqual(result.image, "https://example.com/next/a.png", name)
+        }
+
+    }
+
+    func testMetaRefreshWhenHEADIsAnHTMLErrorPage() throws {
+
+        // The type is the one of the error page, so it says nothing about the page that GET returns
+        let result = try previewPage(at: "https://example.com/old/post", head: openGraphImage("a.png"), refreshes: ["/old/post": "0; url=/next/post"], statusOfHEAD: 405)
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post")
+        XCTAssertEqual(result.image, "https://example.com/next/a.png")
+
+        // Each of the two pages is only downloaded once
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
+
+    }
+
+    func testMetaRefreshOfPageWithAppLinkInQuery() throws {
+
+        // The refresh leads to a page, and the link in the query only to an app
+        for status in [200, 405] {
+            let result = try previewPage(at: "https://example.com/open?url=myapp%3A%2F%2Fpost%2F1", refreshes: ["/open": "0; url=/web/post/1"], statusOfHEAD: status)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/web/post/1", "\(status)")
+        }
+
+    }
+
+    func testImageLinkToPageWithErrorPageForHEAD() throws {
+
+        // Only the GET shows that this link leads to a page
+        let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), statusOfHEAD: 405)
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.com/a.png")
+
+    }
+
+    func testMetaRefreshOfXHTMLPage() throws {
+
+        let result = try previewPage(refreshes: ["/blog/post": "0; url=/next"], contentTypeOfHEAD: "application/xhtml+xml", contentTypeOfGET: "application/xhtml+xml; charset=utf-8")
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next")
+
+    }
+
+    func testMetaRefreshOfPageInQuery() throws {
+
+        // The page in the query is only requested with GET
+        let result = try previewPage(at: "https://example.com/out?url=https%3A%2F%2Fwww.example.org%2Fpost", refreshes: ["/post": "0; url=/next"])
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/next")
+
+    }
+
+    func testMetaRefreshToApp() throws {
+
+        // Only the app can open the link, so the preview describes the page itself
+        let head = "<meta http-equiv=\"refresh\" content=\"0; url=myapp://post/1\">" + openGraphImage("a.png")
+
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(head: head, contentTypeOfHEAD: contentType)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post", contentType)
+            XCTAssertEqual(result.image, "https://example.com/blog/a.png", contentType)
+        }
+
+    }
+
+    func testMetaRefreshToURLWithoutPreview() throws {
+
+        // The link leads to an app, so it has no preview. The page that refreshes to it still has one
+        let head = "<meta http-equiv=\"refresh\" content=\"0; url=/open?url=myapp%3A%2F%2Fpost%2F1\">" + openGraphImage("a.png")
+        let result = try previewPage(head: head, contentTypeOfHEAD: "text/plain")
+
+        XCTAssertEqual(PageStub.pathsOfHEAD, ["/blog/post", "/open"])
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.com/blog/a.png")
+
+    }
+
+    func testMetaRefreshInPlainText() throws {
+
+        // A browser shows the source of a page that is served as plain text, so the refresh in it does nothing
+        let result = try previewPage(refreshes: ["/blog/post": "0; url=/next"], contentTypeOfHEAD: "text/plain", contentTypeOfGET: "text/plain; charset=utf-8")
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post")
 
     }
 
@@ -713,9 +827,11 @@ class ImageTests: XCTestCase {
 
     func testMetaRefreshRelativeToRedirectedPage() throws {
 
-        let result = try previewPage(at: "https://example.com/start", refreshes: ["/old/post": "0;url=next"], redirectsOfGET: ["/start": "https://example.com/old/post"])
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(at: "https://example.com/start", refreshes: ["/old/post": "0;url=next"], redirectsOfGET: ["/start": "https://example.com/old/post"], contentTypeOfHEAD: contentType)
 
-        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/old/next")
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/old/next", contentType)
+        }
 
     }
 
@@ -758,18 +874,26 @@ class ImageTests: XCTestCase {
 
     func testMetaRefreshThatRepeats() throws {
 
-        // A page that reloads itself, and two pages that refresh to each other
-        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "300;url=/blog/post"]).finalUrl?.absoluteString, "https://example.com/blog/post")
-        XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"]).finalUrl?.absoluteString, "https://example.com/a")
+        // A page that reloads itself, and two pages that refresh to each other.
+        // The final URL alone doesn't show how many refreshes were followed, but the HEAD requests do
+        for contentType in ["text/html", "text/plain"] {
+            XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "300;url=/blog/post"], contentTypeOfHEAD: contentType).finalUrl?.absoluteString, "https://example.com/blog/post", contentType)
+            XCTAssertEqual(PageStub.pathsOfHEAD, ["/blog/post"], contentType)
+
+            XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"], contentTypeOfHEAD: contentType).finalUrl?.absoluteString, "https://example.com/a", contentType)
+            XCTAssertEqual(PageStub.pathsOfHEAD, ["/a", "/b", "/a"], contentType)
+        }
 
     }
 
     func testMetaRefreshThatNeverEnds() throws {
 
         // Every page refreshes to a new URL: /blog/wait/post, /blog/wait/wait/post, ...
-        let result = try previewPage(head: "<meta http-equiv=\"refresh\" content=\"0;url=wait/post\">")
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(head: "<meta http-equiv=\"refresh\" content=\"0;url=wait/post\">", contentTypeOfHEAD: contentType)
 
-        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/" + String(repeating: "wait/", count: 10) + "post")
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/" + String(repeating: "wait/", count: 10) + "post", contentType)
+        }
 
     }
 
@@ -793,11 +917,12 @@ private class PageStub: URLProtocol {
     static var refreshes: [String: String] = [:]
     static var redirectsOfGET: [String: String] = [:]
     static var statusOfHEAD = 200
-    static var contentTypeOfHEAD = "text/html"
+    static var contentTypeOfHEAD: String? = "text/html"
     static var contentTypeOfGET = "text/html; charset=utf-8"
     static var contentTypeOfSecondGET: String?
     static var encoding = String.Encoding.utf8
     static var userAgentsOfGET: [String?] = []
+    static var pathsOfHEAD: [String] = []
 
     override class func canInit(with request: URLRequest) -> Bool {
         return true
@@ -818,11 +943,15 @@ private class PageStub: URLProtocol {
             return
         }
 
-        if !isHEAD { PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent")) }
+        if isHEAD {
+            PageStub.pathsOfHEAD.append(url.path)
+        } else {
+            PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent"))
+        }
 
         let contentTypeOfGET = PageStub.userAgentsOfGET.count == 2 ? PageStub.contentTypeOfSecondGET : nil
         let contentType = isHEAD ? PageStub.contentTypeOfHEAD : contentTypeOfGET ?? PageStub.contentTypeOfGET
-        let response = HTTPURLResponse(url: url, statusCode: isHEAD ? PageStub.statusOfHEAD : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])!
+        let response = HTTPURLResponse(url: url, statusCode: isHEAD ? PageStub.statusOfHEAD : 200, httpVersion: "HTTP/1.1", headerFields: contentType.map { ["Content-Type": $0] })!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if !isHEAD {
             let refresh = PageStub.refreshes[url.path].map { "<meta http-equiv=\"refresh\" content=\"\($0)\">" }
