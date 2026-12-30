@@ -120,6 +120,21 @@ class RegexTests: XCTestCase {
 
     }
 
+    func testImageSearchResultIsPreviewedAsItsImage() {
+
+        // Google and Bing have the image in a parameter with a longer name. The page of the image can come before it.
+        for link in [
+            "https://www.google.com/imgres?imgurl=https%3A%2F%2Fwww.example.org%2Fphoto.png&imgrefurl=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.google.com/imgres?imgrefurl=https%3A%2F%2Fwww.example.org%2Fpage&imgurl=https%3A%2F%2Fwww.example.org%2Fphoto.png",
+            "https://www.bing.com/images/search?view=detailV2&mediaurl=https%3a%2f%2fwww.example.org%2fphoto.png&exph=600"
+        ] {
+
+            XCTAssertEqual(previewWithoutNetwork(link).response?.image, "https://www.example.org/photo.png", link)
+
+        }
+
+    }
+
     func testRedirectionAfterParameterWithLongerName() {
 
         let link = "https://www.example.com/login?return_url=%2Faccount&url=https%3A%2F%2Fwww.example.org%2Fpage"
