@@ -15,7 +15,8 @@ class Regex {
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
     static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
-    static let secondaryImageTagPattern = "og:image\"([^>]+?)content=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
+    // The content can be after the property, or anywhere in a meta tag that has the property
+    static let secondaryImageTagPattern = "(og:image\"[^>]+?|<meta(?=[^>]*?\\s(?:property|name)=\"og:image\")[^>]*?\\s)content=\"(\\s*[^\"\\s][^\"]*)\"(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = "<meta(.*?)>"
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
