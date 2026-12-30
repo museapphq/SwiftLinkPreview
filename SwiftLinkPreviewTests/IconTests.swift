@@ -108,9 +108,23 @@ class IconTests: XCTestCase {
     func testLinkAfterBrokenLink() {
         // The next quote on the page belongs to the next link, so it doesn't close the value of the broken one
         for broken in ["<link rel=\"icon\" href=\"/broken.ico>", "<link rel='icon' href='/broken.ico>", "<link rel=\"icon\" href=\"/broken.ico", "<link rel=\"icon\" "] {
-            for link in ["<link rel=\"icon\" href=\"/favicon.ico\">", "<link rel='icon' href='/favicon.ico'>"] {
+            for link in ["<link rel=\"icon\" href=\"/favicon.ico\">", "<link rel='icon' href='/favicon.ico'>", "<link href = \"/favicon.ico\" rel = \"icon\" />"] {
                 XCTAssertEqual(icon(broken + "\n" + link), "https://example.com/favicon.ico", broken + link)
             }
+        }
+
+        // The next single quote is an apostrophe with a space after it, like the end of a value
+        let title = "<meta property=\"og:title\" content=\"The parents' guide\">"
+        XCTAssertEqual(icon("<link rel='icon' href='/broken.ico><link rel=\"icon\" href=\"/favicon.ico\">" + title), "https://example.com/favicon.ico")
+
+        // The next quote opens a value of another kind of tag
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"/broken.ico><script src = \"/a.js\"></script><link rel=\"icon\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+    }
+
+    func testTagsAfterBrokenLinkAreNotDeleted() {
+        // Links are deleted from the page before the search for its title and description
+        for next in ["<meta property=\"og:title\" content=\"The parents' guide\">", "<title>The parents' guide</title>", "</head><body><p>The parents' guide</p>"] {
+            XCTAssertEqual(("<link rel='stylesheet' href='/broken.css>" + next).deleteTagByPattern(Regex.linkPattern), next)
         }
     }
 

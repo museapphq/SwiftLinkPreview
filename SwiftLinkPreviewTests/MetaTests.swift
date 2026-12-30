@@ -205,6 +205,8 @@ class MetaTests: XCTestCase {
         XCTAssertEqual(result.title, "A > B")
         XCTAssertEqual(result.description, "C -> D")
 
+        XCTAssertEqual(slp.crawlMetaTags("<meta property=\"og:title\" content=\"C++ operator>=\">", result: Response()).title, "C++ operator>=")
+
     }
 
     func testTagAfterTagWithoutClosingQuote() {

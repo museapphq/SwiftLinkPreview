@@ -310,6 +310,16 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testTitleAfterLargeIcon() throws {
+
+        // The regex engine runs out of memory if it can backtrack to every character of the icon. Then the icon stays on
+        // the page, and the title is after the part that Regex.pregMatchAll searches
+        let icon = "<link rel=\"icon\" href=\"data:image/png;base64," + String(repeating: "A", count: 500_000) + "\">"
+
+        XCTAssertEqual(try previewPage(head: icon + "<meta property=\"og:title\" content=\"Title\">").title, "Title")
+
+    }
+
     // MARK: - HTML entities
     func testImageWithEntitiesInURL() throws {
 
