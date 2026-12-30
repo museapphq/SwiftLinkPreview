@@ -64,4 +64,27 @@ class TitleTests: XCTestCase {
 
     }
 
+    // MARK: - Decoding
+    func testOnlyPrintableASCIIWithoutMarkupIsPlainText() {
+
+        for text in ["Recovered page", "Fixture page", "Metadata fixture", "", " ~"] {
+            XCTAssertTrue(text.isPlainText, text.debugDescription)
+        }
+
+        for text in ["A&B", "a<b", "A\tB", "A\nB", "A\u{1F}B", "A\u{7F}B", "é"] {
+            XCTAssertFalse(text.isPlainText, text.debugDescription)
+        }
+
+    }
+
+    func testPlainTextSkipsTheHTMLImporterAndMarkupStillDecodes() {
+
+        // The importer collapses repeated spaces
+        XCTAssertEqual("Two  spaces".decoded, "Two  spaces")
+
+        XCTAssertEqual("A  &amp;  B".decoded.extendedTrim, "A & B")
+        XCTAssertEqual("<b>Title</b>".decoded.extendedTrim, "Title")
+
+    }
+
 }

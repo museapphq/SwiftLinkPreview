@@ -34,8 +34,19 @@ extension String {
 
     }
 
+    // Printable ASCII with no "&" or "<" at all, even a literal one as in "AT&T".
+    // The HTML importer changes such a string only by collapsing spaces.
+    var isPlainText: Bool {
+
+        return self.utf8.allSatisfy { (0x20...0x7E).contains($0) && $0 != UInt8(ascii: "&") && $0 != UInt8(ascii: "<") }
+
+    }
+
     // Decode HTML entities
     var decoded: String {
+
+        // The HTML importer can take seconds, because it may start WebKit in a helper process
+        guard !self.isPlainText else { return self }
 
         let encodedData = self.data(using: String.Encoding.utf8)!
         let attributedOptions: [NSAttributedString.DocumentReadingOptionKey: Any] =
