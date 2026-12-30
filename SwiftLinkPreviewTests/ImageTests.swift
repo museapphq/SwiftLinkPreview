@@ -356,6 +356,44 @@ class ImageTests: XCTestCase {
 
     }
 
+    // MARK: - Short URLs
+    func testOpenGraphImageWithOneCharacterURL() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("a")).images, ["https://example.com/blog/a"])
+
+        // The text up to the next quote isn't part of the image
+        XCTAssertEqual(try previewPage(head: openGraphImage("a") + "<meta property=\"og:title\" content=\"Title\">").images, ["https://example.com/blog/a"])
+        XCTAssertEqual(slp.crawlImages(openGraphImage("a") + openGraphImage("b"), result: Response()).images, ["a", "b"])
+
+        // The first image is the main one, even if only a later one has a file extension
+        let result = try previewPage(head: openGraphImage("a") + openGraphImage("b.png"))
+
+        XCTAssertEqual(result.image, "https://example.com/blog/a")
+        XCTAssertEqual(result.images, ["https://example.com/blog/a", "https://example.com/blog/b.png"])
+
+    }
+
+    func testImageTagWithOneCharacterURL() throws {
+
+        XCTAssertEqual(try previewPage(body: "<img src=\"a\">").images, ["https://example.com/blog/a"])
+
+        // The text up to the next quote isn't part of the image
+        XCTAssertEqual(try previewPage(body: "<img src=\"a\" alt=\"Photo\">").images, ["https://example.com/blog/a"])
+        XCTAssertEqual(slp.crawlImages("<img src=\"a\"><img src=\"b\">", result: Response()).images, ["a", "b"])
+
+    }
+
+    func testImageWithBlankURL() throws {
+
+        // A blank URL would resolve to the folder of the page, which isn't an image
+        for url in ["", " ", "\n  "] {
+            XCTAssertNil(try previewPage(head: openGraphImage(url) + "<meta property=\"og:title\" content=\"Title\">").image, url.debugDescription)
+            XCTAssertNil(try previewPage(body: "<img src=\"\(url)\" alt=\"Photo\">").image, url.debugDescription)
+            XCTAssertEqual(try previewPage(head: openGraphImage(url), body: "<img src=\"\(url)\" alt=\"Photo\"><img src=\"/b.png\">").images, ["https://example.com/b.png"], url.debugDescription)
+        }
+
+    }
+
     // MARK: - Redirects
     func testImageWhenOnlyGETIsRedirected() throws {
 
