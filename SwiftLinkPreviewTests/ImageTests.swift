@@ -476,6 +476,17 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(result.title, "")
         XCTAssertEqual(result.image, "https://example.com/photo.jpg")
         XCTAssertEqual(result.images, ["https://example.com/photo.jpg"])
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
+
+    }
+
+    func testXHTMLPageIsLoadedOnce() throws {
+
+        // Only an image link needs a GET to find out that it is a page
+        let result = try previewPage(contentTypeOfHEAD: "application/xhtml+xml", contentTypeOfGET: "application/xhtml+xml")
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 1)
 
     }
 
