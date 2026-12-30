@@ -576,11 +576,22 @@ class ImageTests: XCTestCase {
         }
 
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' data-lazy-src='/a.png'>").images, ["https://example.com/a.png"])
         XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
 
         // It's the only image if the data-src isn't one
         for url in ["", "/full/{{product.id}}.png", "/a_{width}x.png", "data:image/gif;base64,R0lGODlhAQABAAAAACw="] {
             XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-src='\(url)'>").images, ["https://example.com/a.png"], url)
+        }
+
+        // The other image isn't a replacement for the source
+        for name in ["data-thumb-src", "data-hover-src"] {
+            XCTAssertEqual(try previewPage(body: "<img src='/a.png' \(name)='/b.png'>").images, ["https://example.com/a.png"], name)
+        }
+
+        // A formula isn't a template
+        for tag in ["<img src='/render?tex=x_{2}'>", "<img src='/blank.gif' data-src='/render?tex=x_{2}'>"] {
+            XCTAssertEqual(try previewPage(body: tag).images, ["https://example.com/render?tex=x_%7B2%7D"], tag)
         }
 
         // An expression that a script replaces with a URL
