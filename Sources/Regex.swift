@@ -19,11 +19,18 @@ class Regex {
     // A single-quoted URL can't have a "<" in it, so that one without a closing quote doesn't run into the next tag. Its
     // closing quote can't be an apostrophe either, see metaTagContentPattern
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s<][^'<]*(?='[^\"'>]*(?:=\\s*[\"']|>)))[\"']"
-    // Matches any other tag as a whole, with an empty group 2, to skip an image in the value of an attribute.
-    // The name of the attribute has to follow a space or a quote, to skip a binding like :src='product.image'. Also skips
-    // a single-quoted source that is a template, with "{{" or "{width}" in it, or a placeholder: an inline image, or any image
-    // with a URL in a data-src or data-lazy-src after it in the same tag. In double quotes, those are found as they always were
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?(?<=[\\s\"'])[\\w\\-]*)src=(?!'(?:\\s*data:|[^']*(?:\\{(?:\\{|width\\})|'(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?(?<=[\\s\"'])data-(?:lazy-)?src=[\"'](?!\\s*(?:[\"']|data:)|[^\"']*\\{(?:\\{|width\\})))))" + quotedImageURLPattern + endOfTagPattern + "|<[a-z]" + endOfTagPattern
+    // An image that a script loads later, like a data-src, data-lazy-src or data-flickity-lazyload-src
+    static let lazyImageSourcePattern = "(?<=[\\s\"'])data-(?:[\\w\\-]*lazy[\\w\\-]*-)?src="
+    // After the opening quote of a source: it's blank, an inline image, or a template with "{{" or "{width}" in it.
+    // Other braces can be part of a URL, like that of a formula
+    static let unusableImageURLPattern = "\\s*(?:[\"']|data:)|[^\"']*\\{(?:\\{|width\\})"
+    // After the opening single quote of a source: it's a placeholder, because an image to load later follows in the same tag
+    static let placeholderImagePattern = "[^']*'(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?" + lazyImageSourcePattern + "[\"'](?!" + unusableImageURLPattern + ")"
+    // In double quotes, any name that ends in "src" is a source, as it always was. But it has to follow a space or a quote,
+    // to skip a binding like :src="product.image". In single quotes, only the src and an image to load later are sources
+    static let imageSourcePattern = "(?<=[\\s\"'])[\\w\\-]*src=(?=\")|(?:(?<=[\\s\"'])src=|" + lazyImageSourcePattern + ")(?='(?!" + unusableImageURLPattern + "|" + placeholderImagePattern + "))"
+    // Matches any other tag as a whole, with an empty group 2, to skip an image in the value of an attribute
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?(?:" + imageSourcePattern + "))" + quotedImageURLPattern + endOfTagPattern + "|<[a-z]" + endOfTagPattern
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
