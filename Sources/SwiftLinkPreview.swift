@@ -346,6 +346,8 @@ extension SwiftLinkPreview {
                // The refresh is relative to the base tag before it. A browser hasn't read a later one yet
                let start = html.range( of: meta )?.lowerBound,
                let redirectURL = URL( string: self.addImagePrefixIfNeeded( redirectString, result: self.crawlMetaBase( String( html[..<start] ), result: page ) ) ),
+               // A refresh can also open an app, and then the page itself is the only one to preview
+               ["http", "https"].contains( redirectURL.scheme?.lowercased() ),
                redirectURL != pageURL, !refreshed.contains( redirectURL ) {
                 return redirectURL
             }
