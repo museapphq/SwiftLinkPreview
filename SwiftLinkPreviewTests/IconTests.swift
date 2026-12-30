@@ -114,6 +114,13 @@ class IconTests: XCTestCase {
         }
     }
 
+    func testLinkWithoutEnd() {
+        // The next tag ends a link that has no ">"
+        for next in ["</head>", "\n<link rel=\"stylesheet\" href=\"/a.css\">"] {
+            XCTAssertEqual(icon("<link rel=\"icon\" href=\"/favicon.ico\"" + next), "https://example.com/favicon.ico", next)
+        }
+    }
+
     func testManyBrokenLinksOnLargePage() {
         // Searching the rest of the page again for every broken link would take minutes
         for broken in ["<link\n", "<link a=\"\n", "<link a='\n", "<link a=\">\n"] {
