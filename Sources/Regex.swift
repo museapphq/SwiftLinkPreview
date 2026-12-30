@@ -122,8 +122,8 @@ class Regex {
     // If a closing quote is missing, the next quote on the page can be far away, in a later tag or in text. So a value with
     // "<" or ">" in it only counts if its closing quote ends the attribute, and if it has no other tag of the page's head
     // in it. If it doesn't count, or if the tag has no ">", the tag ends at the first ">" or before the next tag.
-    // Use atomic groups, "(?>[^<]*)", and not "[^<]*+": that saves a state for every character, and the regex engine stops
-    // without an error when it runs out of memory for them, for example in a large data URL
+    // Use atomic groups, "(?>[^<]*)", and not "[^<]*+", which saves a state for every character. In a large data URL the
+    // regex engine runs out of memory for those, and NSRegularExpression hides that error and returns fewer matches
     static func openingTagPattern(_ tag: String) -> String {
 
         // Any case, because deleteTagByPattern is case-sensitive
