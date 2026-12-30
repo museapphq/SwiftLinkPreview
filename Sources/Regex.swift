@@ -17,7 +17,7 @@ class Regex {
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s][^']*(?='))[\"']"
     // Skips a binding like :src='product.image'. Also skips a single-quoted template like '{{product.image}}', and a
     // single-quoted inline image, which is often the placeholder of a data-src
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=(?<!:[\\w\\-]{0,30}src=)(?!'\\s*(?:data:|\\{\\{))" + quotedImageURLPattern + "(.*?)[/]?>"
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=(?<!:[\\w\\-]{0,30}src=)(?!'(?:\\s*data:|[^']*\\{\\{))" + quotedImageURLPattern + "(.*?)[/]?>"
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
@@ -31,8 +31,9 @@ class Regex {
     static let linkPattern = Regex.openingTagPattern("link")
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
-    // A "<script" in a title or in the value of an attribute is text, so a script doesn't start there
-    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b(?<!(?:<title[^<]{0,1000}|\\s[\\w:\\-]{1,30}=(?:\"[^\"]{0,1000}|'[^']{0,1000}))<script).*?</script\\s*>"
+    // Replace the matches with "$1" to remove comments and scripts. Group 1 has a whole title or any other tag, to keep it:
+    // a "<script>" in a title or in the value of an attribute is text, not the start of a script
+    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>|(<title\\b.*?</title\\s*>|<[a-z](?:[^>=]++|=\\s*(?:\"[^\"]*\"|'[^']*')?)*+>)"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
     static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""

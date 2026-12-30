@@ -583,7 +583,8 @@ extension SwiftLinkPreview {
 
         // The same goes for meta tags and images. Keep the images in a noscript, because they are often the only
         // ones with the URL of an image that a script loads
-        let activeHtmlCode = self.cleanSource(source.deleteTagByPattern(Regex.commentOrScriptPattern)).deleteTagByPattern(Regex.linkPattern).extendedTrim
+        let activeSource = source.replacingOccurrences(of: Regex.commentOrScriptPattern, with: "$1", options: .regularExpression)
+        let activeHtmlCode = self.cleanSource(activeSource).deleteTagByPattern(Regex.linkPattern).extendedTrim
 
         result = self.crawlMetaTags(activeHtmlCode, result: result)
 
