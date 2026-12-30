@@ -89,7 +89,6 @@ extension String {
 
         // `decoded` is slow, so don't use it for the names that are common in a URL
         let named = ["amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">"]
-        let ascii = CharacterSet(charactersIn: "\u{0}"..."\u{7F}")
         var result = ""
         var rest = self[...]
 
@@ -107,8 +106,7 @@ extension String {
                 character = value.hasSuffix(";") && name != "semi" ? nil : value
             }
 
-            // An absolute URL isn't encoded later, so a letter like "é" has to be encoded here
-            result += rest[..<range.lowerBound] + (character?.addingPercentEncoding(withAllowedCharacters: ascii) ?? entity)
+            result += rest[..<range.lowerBound] + (character ?? entity)
             rest = rest[range.upperBound...]
         }
 

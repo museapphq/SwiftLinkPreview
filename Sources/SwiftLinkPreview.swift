@@ -832,14 +832,21 @@ extension SwiftLinkPreview {
 
     }
 
-    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is only trimmed
+    // Make a relative URL absolute. An absolute URL is only trimmed, unless it has a letter like "é", which isn't
+    // valid in a URL. One that can't be parsed is only trimmed too
     fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
         let string = string.trim
         guard let base = base else { return string }
 
         let encoded = string.invalidURLCharactersEncoded
-        guard URL(string: encoded)?.scheme == nil else { return string }
+        guard URL(string: encoded)?.scheme == nil else {
+            // Encode the rest too, or URL(string:) can encode the new escapes again. A host isn't percent-encoded
+            guard string.utf8.contains(where: { $0 > 0x7F }),
+                let host = string.range(of: "^[^:/?#]+:(//[^/?#]*)?", options: .regularExpression)
+                else { return string }
+            return string[host] + String(string[host.upperBound...]).invalidURLCharactersEncoded
+        }
 
         // A colon in the first part of a path, like "12:30.jpg", is only allowed after "./"
         let url = URL(string: encoded, relativeTo: base) ?? URL(string: "./" + encoded, relativeTo: base)

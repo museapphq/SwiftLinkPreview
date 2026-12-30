@@ -366,7 +366,7 @@ class ImageTests: XCTestCase {
         // Decoding a named entity takes a few milliseconds, so it must not be repeated for every image on a page
         let start = Date()
         for _ in 0 ..< 2000 {
-            XCTAssertEqual("/caf&eacute;.png".urlEntitiesDecoded, "/caf%C3%A9.png")
+            XCTAssertEqual("/caf&eacute;.png".urlEntitiesDecoded, "/café.png")
         }
 
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
