@@ -87,4 +87,45 @@ class TitleTests: XCTestCase {
 
     }
 
+    func testDecodingText() {
+
+        let texts = [
+            "Caf&eacute; &amp; bar": "Café & bar",
+            "It&#8217;s &#x201C;here&#x201D;": "It’s “here”",
+            "One&nbsp;&nbsp;two": "One two",
+            // Windows-1252 numbers, and old forms without a ";"
+            "It&#146;s": "It’s",
+            "&copy 2026 Tom &amp Jerry&#8217s": "© 2026 Tom & Jerry’s",
+            // Text that isn't an entity
+            "AT&T, Q&A & R&D": "AT&T, Q&A & R&D",
+            "&unknown; &Amp;": "&unknown; &Amp;",
+            // Entities are decoded once, and after the tags are removed
+            "&amp;lt; &lt;b&gt;": "&lt; <b>",
+            "5 < 6 and 7 > 3": "5 < 6 and 7 > 3",
+            "One<br>two<p>three</p><b>fo</b>ur": "One two three four"
+        ]
+
+        for (html, text) in texts {
+            XCTAssertEqual(html.decoded.extendedTrim, text, html)
+        }
+
+    }
+
+    func testDecodingTextWithAURL() {
+
+        XCTAssertEqual("See /p?a=1&copy=2".decoded, "See /p?a=1&copy=2")
+
+    }
+
+    func testDecodingManyTexts() {
+
+        let start = Date()
+        for _ in 0 ..< 2000 {
+            XCTAssertEqual("<b>Caf&eacute;</b> &Amp; bar".decoded, "Café &Amp; bar")
+        }
+
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+
+    }
+
 }

@@ -373,6 +373,22 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithOldFormsOfEntitiesInURL() throws {
+
+        // Some names, and all numbers, don't need a ";". The numbers from 128 to 159 are Windows-1252 characters
+        XCTAssertEqual(try previewPage(head: openGraphImage("/caf&eacute.png")).image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/caf&#233.png")).image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/it&#146;s.png")).image, "https://example.com/it%E2%80%99s.png")
+
+    }
+
+    func testTwitterImageAndVideoWithTextThatIsNotAnEntity() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta name=\"twitter:image\" content=\"/a.png?w=1&copy=2&amp;f=b.png\">").image, "https://example.com/a.png?w=1&copy=2&f=b.png")
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:video\" content=\"/a.mp4?w=1&copy=2&amp;h=3\">").video, "https://example.com/a.mp4?w=1&copy=2&h=3")
+
+    }
+
     func testManyURLsWithEntities() {
 
         // A page can have the same entity, or text that only looks like one, in every image URL
