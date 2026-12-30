@@ -334,11 +334,38 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithNamedEntitiesInURL() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&AMP;h=2")).image, "https://example.com/p.png?w=1&h=2")
+        XCTAssertEqual(try previewPage(body: "<img class=\"a\" src=\"/caf&eacute;.png\" alt=\"\">").image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: "<base href=\"/caf&eacute;/\">" + openGraphImage("a.png")).image, "https://example.com/caf%C3%A9/a.png")
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=/caf&eacute;?a=1&AMP;b=2"]).finalUrl?.absoluteString, "https://example.com/caf%C3%A9?a=1&b=2")
+
+        // The case of a name matters
+        XCTAssertEqual(try previewPage(head: openGraphImage("/&Eacute;t&eacute;.png")).image, "https://example.com/%C3%89t%C3%A9.png")
+
+    }
+
+    func testImageWithEntitiesInAbsoluteURL() throws {
+
+        // An absolute URL isn't encoded later, so a decoded letter must already be valid in a URL
+        for entity in ["&eacute;", "&#233;", "&#xE9;"] {
+            XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/caf\(entity).png")).image, "https://cdn.example.org/caf%C3%A9.png", entity)
+        }
+
+    }
+
     func testImageWithTextThatIsNotAnEntity() throws {
 
         // Only a complete entity is decoded, and only once
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&copy=2")).image, "https://example.com/p.png?w=1&copy=2")
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;amp;b")).image, "https://example.com/p.png?q=a&amp;b")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;eacute;b")).image, "https://example.com/p.png?q=a&eacute;b")
+
+        // These aren't names of entities. "&copyright;" starts with one, and "&Amp;" has the wrong case
+        for text in ["&copyright;", "&Amp;", "&unknown;"] {
+            XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a\(text)b")).image, "https://example.com/p.png?q=a\(text)b")
+        }
 
     }
 
