@@ -647,6 +647,9 @@ class ImageTests: XCTestCase {
                     XCTAssertEqual(cache.slp_getCachedResponse(url: cachedURL)?.finalUrl?.absoluteString, "https://example.com/next", contentType)
                 }
             }
+
+            // The third one uses the cached response for /next. Only the search for a refresh downloads a page, and for /next it needs an HTML HEAD
+            XCTAssertEqual(PageStub.userAgentsOfGET.count, contentType == "text/html" ? 2 : 1, contentType)
         }
 
     }
@@ -713,6 +716,19 @@ class ImageTests: XCTestCase {
             XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post", contentType)
             XCTAssertEqual(result.image, "https://example.com/blog/a.png", contentType)
         }
+
+    }
+
+    func testMetaRefreshToURLWithoutPreview() throws {
+
+        // The link leads to an app, so it has no preview. The page that refreshes to it still has one
+        let head = "<meta http-equiv=\"refresh\" content=\"0; url=/open?url=myapp%3A%2F%2Fpost%2F1\">" + openGraphImage("a.png")
+        let result = try previewPage(head: head, contentTypeOfHEAD: "text/plain")
+
+        XCTAssertEqual(PageStub.pathsOfHEAD, ["/blog/post", "/open"])
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.com/blog/a.png")
 
     }
 
