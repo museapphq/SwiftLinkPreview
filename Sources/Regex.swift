@@ -19,8 +19,8 @@ class Regex {
     // A single-quoted URL can't have a "<" in it, so that one without a closing quote doesn't run into the next tag. Its
     // closing quote can't be an apostrophe either, see metaTagContentPattern
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s<][^'<]*(?='[^\"'>]*(?:=\\s*[\"']|>)))[\"']"
-    // An image that a script loads later, like a data-src, data-lazy-src or data-flickity-lazyload-src
-    static let lazyImageSourcePattern = "(?<=[\\s\"'])data-(?:[\\w\\-]*lazy[\\w\\-]*-)?src="
+    // An image that a script loads later: a data-src, or any data- name with "lazy" in it, like data-lazy-src or data-lazysrc
+    static let lazyImageSourcePattern = "(?<=[\\s\"'])data-(?:[\\w\\-]*lazy[\\w\\-]*)?src="
     // After the opening quote of a source: it's blank, an inline image, or a template with "{{" or "{width}" in it.
     // Other braces can be part of a URL, like that of a formula
     static let unusableImageURLPattern = "\\s*(?:[\"']|data:)|[^\"']*\\{(?:\\{|width\\})"
