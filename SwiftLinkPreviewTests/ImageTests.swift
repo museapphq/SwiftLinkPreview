@@ -533,6 +533,11 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(head: "<meta content='The dogs' home' property='og:title' />").title, "The dogs' home")
         XCTAssertEqual(try previewPage(head: "<meta name='description' content='It's fresh'>").description, "It's fresh")
 
+        // An attribute without a value can follow the content
+        for property in ["property='og:title'", "property=\"og:title\""] {
+            XCTAssertEqual(try previewPage(head: "<meta content='The title' data-next-head \(property) />").title, "The title", property)
+        }
+
     }
 
     func testImageWithMissingSingleQuote() throws {
@@ -550,8 +555,14 @@ class ImageTests: XCTestCase {
             XCTAssertEqual(try previewPage(body: "<img src='\(url)' data-src=\"/a.png\">").images, ["https://example.com/a.png"], url)
         }
 
+        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
+
+        // It's the only image if the data-src is empty
+        XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-src=\"\">").images, ["https://example.com/a.png"])
+
         // An expression that a script replaces with a URL
-        for source in [":src='product.image'", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'"] {
+        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'"] {
             XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
 
@@ -595,6 +606,9 @@ class ImageTests: XCTestCase {
         for tag in ["<a href=\"/other>The closing quote is missing</a>", "<link href=\"/a.css\"\n", "<svg><title/></svg>"] {
             XCTAssertEqual(try previewPage(body: tag + script + "<svg><title>Star</title></svg>" + image).images, ["https://example.com/a.png"], tag)
         }
+
+        // An image in a noscript is often the only one with the URL of an image that a script loads
+        XCTAssertEqual(try previewPage(body: "<noscript>\n<img src='/a.png'>\n</noscript>").images, ["https://example.com/a.png"])
 
         for tag in ["<!--\n<meta property='og:image' content='/old.png'>\n<meta property='og:title' content='Old'>\n-->", "<script>\nvar tags = \"<meta property='og:image' content='/old.png'><meta property='og:title' content='Old'>\";\n</script>"] {
             let result = try previewPage(head: tag, body: image)
