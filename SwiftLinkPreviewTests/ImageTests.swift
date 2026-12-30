@@ -486,7 +486,7 @@ class ImageTests: XCTestCase {
 
         // Only an image with a known extension is found by crawlMetaTags. crawlImages finds the other one
         for url in ["https://example.com/photo.jpg", "https://example.com/photo?id=1"] {
-            for tag in ["<meta property='og:image' content='\(url)'>", "<meta property=\"og:image\" content='\(url)' />", "<meta property='og:image' content=\"\(url)\">"] {
+            for tag in ["<meta property='og:image' content='\(url)'>", "<meta property=\"og:image\" content='\(url)' />", "<meta property='og:image' content=\"\(url)\">", "<meta content='\(url)' property='og:image'>"] {
                 let result = try previewPage(head: tag, body: "<img src=\"/other.png\">")
 
                 XCTAssertEqual(result.image, url, tag)
@@ -572,7 +572,7 @@ class ImageTests: XCTestCase {
 
         let image = "<img src=\"/a.png\">"
 
-        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>", "<script>var i = html.indexOf(' src=\"');</script>\n<script type=\"text/template\">\n<img src='/pixel.gif'>\n</script>"] {
+        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>", "<script>var i = html.indexOf(' src=\"');</script>\n<script type=\"text/template\">\n<img src='/pixel.gif'>\n</script>", "<a href=\"/other>The closing quote is missing</a><script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
             XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
         }
 
