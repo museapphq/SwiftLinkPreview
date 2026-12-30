@@ -577,6 +577,7 @@ class ImageTests: XCTestCase {
 
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' data-lazy-src='/a.png'>").images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' data-flickity-lazyload-src=\"/a.png\">").images, ["https://example.com/a.png"])
         XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
 
         // It's the only image if the data-src isn't one
@@ -586,7 +587,9 @@ class ImageTests: XCTestCase {
 
         // The other image isn't a replacement for the source
         for name in ["data-thumb-src", "data-hover-src"] {
-            XCTAssertEqual(try previewPage(body: "<img src='/a.png' \(name)='/b.png'>").images, ["https://example.com/a.png"], name)
+            for attributes in ["src='/a.png' \(name)='/b.png'", "\(name)='/b.png' src='/a.png'", "\(name)='/b.png' src=\"/a.png\""] {
+                XCTAssertEqual(try previewPage(body: "<img \(attributes)>").images, ["https://example.com/a.png"], attributes)
+            }
         }
 
         // A formula isn't a template
@@ -599,6 +602,10 @@ class ImageTests: XCTestCase {
             XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
             XCTAssertEqual(try previewPage(body: "<img \(source) src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
+
+        // In double quotes, the first source is still the image
+        XCTAssertEqual(try previewPage(body: "<img src=\"/blank.gif\" data-src=\"/a.png\">").images, ["https://example.com/blank.gif"])
+        XCTAssertEqual(try previewPage(body: "<img data-src=\"/a_{width}x.png\" src=\"/a.png\">").images, ["https://example.com/a_%7Bwidth%7Dx.png"])
 
     }
 
