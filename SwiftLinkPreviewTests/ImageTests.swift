@@ -519,11 +519,41 @@ class ImageTests: XCTestCase {
 
     }
 
-    func testSingleQuotedTagsThatAreNotActive() throws {
+    func testSingleQuotedSourceThatIsNotAnImage() throws {
+
+        // A placeholder for an image that a script loads, and the name of a variable in a script
+        for tag in ["<img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' data-src=\"/a.png\">", "<img :src='product.image'><img src=\"/a.png\">"] {
+            XCTAssertEqual(try previewPage(body: tag).images, ["https://example.com/a.png"], tag)
+        }
+
+    }
+
+    func testLongURLThatIsNotAnOpenGraphImage() {
+
+        let url = "data:image/png;base64," + String(repeating: "A", count: 30_000)
+        let start = Date()
+
+        XCTAssertFalse(url.isOpenGraphImage())
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+
+    }
+
+    func testTextThatLooksLikeAScriptTag() throws {
+
+        // The script tag in the description has no end, so the tags between it and the real script are active
+        let description = "<meta name=\"description\" content=\"How the <script> tag works\">\n"
+        let script = "\n<script>\n" + String(repeating: "var a = 1;\n", count: 20_000) + "var tag = \"<img src='/pixel.gif'>\";\n</script>"
+
+        XCTAssertEqual(try previewPage(head: description + openGraphImage("/a.png") + script).images, ["https://example.com/a.png"])
+        XCTAssertEqual(try previewPage(head: description + script, body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"])
+
+    }
+
+    func testTagsThatAreNotActive() throws {
 
         let image = "<img src=\"/a.png\">"
 
-        for tag in ["<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
+        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
             XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
         }
 
