@@ -471,6 +471,71 @@ class ImageTests: XCTestCase {
 
     }
 
+    // MARK: - Single quotes
+    func testImageTagWithSingleQuotes() throws {
+
+        for tag in ["<img src='/photo.jpg'>", "<img class=\"a\" src='/photo.jpg' alt=\"\"/>", "<img alt='27\" monitor' src='/photo.jpg'>", "<img class='lazy' data-src='/photo.jpg'>"] {
+            XCTAssertEqual(try previewPage(body: tag).image, "https://example.com/photo.jpg", tag)
+        }
+
+        XCTAssertEqual(try previewPage(body: "<img src='/a.png'><img src=\"/b.png\"><img src='/c.png'>").images, ["https://example.com/a.png", "https://example.com/b.png", "https://example.com/c.png"])
+
+    }
+
+    func testOpenGraphImageWithSingleQuotes() throws {
+
+        // Only an image with a known extension is found by crawlMetaTags. crawlImages finds the other one
+        for url in ["https://example.com/photo.jpg", "https://example.com/photo?id=1"] {
+            for tag in ["<meta property='og:image' content='\(url)'>", "<meta property=\"og:image\" content='\(url)' />", "<meta property='og:image' content=\"\(url)\">"] {
+                let result = try previewPage(head: tag, body: "<img src=\"/other.png\">")
+
+                XCTAssertEqual(result.image, url, tag)
+                XCTAssertEqual(result.images, [url], tag)
+            }
+        }
+
+    }
+
+    func testOtherMetaTagsWithSingleQuotes() throws {
+
+        for (property, content) in [("'", "'"), ("\"", "'"), ("'", "\"")] {
+            let head = [("property", "og:title", "The title"), ("name", "description", "The description"), ("name", "twitter:image", "/a.png"), ("property", "og:video", "/a.mp4")].map {
+                "<meta \($0.0)=\(property)\($0.1)\(property) content=\(content)\($0.2)\(content)>"
+            }.joined()
+            let result = try previewPage(head: head)
+
+            XCTAssertEqual(result.title, "The title", head)
+            XCTAssertEqual(result.description, "The description", head)
+            XCTAssertEqual(result.image, "https://example.com/a.png", head)
+            XCTAssertEqual(result.video, "https://example.com/a.mp4", head)
+        }
+
+    }
+
+    func testMetaTagWithOtherQuotesInContent() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:title\" content=\"It's a 'title'\">").title, "It's a 'title'")
+        XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='A \"title\"'>").title, "A \"title\"")
+
+    }
+
+    func testSingleQuotedTagsThatAreNotActive() throws {
+
+        let image = "<img src=\"/a.png\">"
+
+        for tag in ["<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
+            XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
+        }
+
+        for tag in ["<!--\n<meta property='og:image' content='/old.png'>\n<meta property='og:title' content='Old'>\n-->", "<script>\nvar tags = \"<meta property='og:image' content='/old.png'><meta property='og:title' content='Old'>\";\n</script>"] {
+            let result = try previewPage(head: tag, body: image)
+
+            XCTAssertEqual(result.images, ["https://example.com/a.png"], tag)
+            XCTAssertEqual(result.title, "A page with images", tag)
+        }
+
+    }
+
     // MARK: - Redirects
     func testImageWhenOnlyGETIsRedirected() throws {
 
