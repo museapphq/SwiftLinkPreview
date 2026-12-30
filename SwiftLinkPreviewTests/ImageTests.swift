@@ -688,6 +688,40 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testMetaRefreshWhenHEADIsAnHTMLErrorPage() throws {
+
+        // The type is the one of the error page, so it says nothing about the page that GET returns
+        let result = try previewPage(at: "https://example.com/old/post", head: openGraphImage("a.png"), refreshes: ["/old/post": "0; url=/next/post"], statusOfHEAD: 405)
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next/post")
+        XCTAssertEqual(result.image, "https://example.com/next/a.png")
+
+        // Each of the two pages is only downloaded once
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
+
+    }
+
+    func testMetaRefreshOfPageWithAppLinkInQuery() throws {
+
+        // The refresh leads to a page, and the link in the query only to an app
+        for status in [200, 405] {
+            let result = try previewPage(at: "https://example.com/open?url=myapp%3A%2F%2Fpost%2F1", refreshes: ["/open": "0; url=/web/post/1"], statusOfHEAD: status)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/web/post/1", "\(status)")
+        }
+
+    }
+
+    func testImageLinkToPageWithErrorPageForHEAD() throws {
+
+        // Only the GET shows that this link leads to a page
+        let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), statusOfHEAD: 405)
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.com/a.png")
+
+    }
+
     func testMetaRefreshOfXHTMLPage() throws {
 
         let result = try previewPage(refreshes: ["/blog/post": "0; url=/next"], contentTypeOfHEAD: "application/xhtml+xml", contentTypeOfGET: "application/xhtml+xml; charset=utf-8")
