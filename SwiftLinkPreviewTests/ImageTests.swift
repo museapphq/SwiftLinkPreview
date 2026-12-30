@@ -602,12 +602,13 @@ class ImageTests: XCTestCase {
         }
 
         // An expression that a script replaces with a URL
-        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'", "data-src='/a_{width}x.png'"] {
+        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'", "src='/img/{{product.id}}.png'", "data-src='/a_{width}x.png'"] {
             XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
             XCTAssertEqual(try previewPage(body: "<img \(source) src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
 
-        // In double quotes, the first source is still the image
+        // In double quotes, the first source is still the image, whatever its name is
+        XCTAssertEqual(try previewPage(body: "<img data-thumb-src=\"/b.png\" src='/a.png'>").images, ["https://example.com/b.png"])
         XCTAssertEqual(try previewPage(body: "<img src=\"/blank.gif\" data-src=\"/a.png\">").images, ["https://example.com/blank.gif"])
         XCTAssertEqual(try previewPage(body: "<img data-src=\"/a_{width}x.png\" src=\"/a.png\">").images, ["https://example.com/a_%7Bwidth%7Dx.png"])
 
