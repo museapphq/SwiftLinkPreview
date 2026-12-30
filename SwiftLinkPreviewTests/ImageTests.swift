@@ -487,6 +487,43 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testMetaRefreshWithBaseTag() throws {
+
+        let refresh = "<meta http-equiv=\"refresh\" content=\"0; url=next\">"
+
+        XCTAssertEqual(try previewPage(head: "<base href=\"https://other.example/b/\">" + refresh).finalUrl?.absoluteString, "https://other.example/b/next")
+        XCTAssertEqual(try previewPage(head: "<base href=\"/r&amp;d/\">" + refresh).finalUrl?.absoluteString, "https://example.com/r&d/next")
+
+        // The refresh is relative to the page if the base tag is in a comment
+        XCTAssertEqual(try previewPage(head: "<!--\n<base href=\"https://staging/\">\n-->" + refresh).finalUrl?.absoluteString, "https://example.com/blog/next")
+
+        // A browser resolves the refresh as soon as it reads it, so a base tag after it is not used
+        XCTAssertEqual(try previewPage(head: refresh + "<base href=\"https://other.example/b/\">").finalUrl?.absoluteString, "https://example.com/blog/next")
+
+    }
+
+    func testMetaRefreshWithBaseTagRelativeToRedirectedPage() throws {
+
+        let head = "<base href=\"/resource/\"><meta http-equiv=\"refresh\" content=\"0; url=next\">"
+        let result = try previewPage(at: "https://example.com/start", head: head, redirectsOfGET: ["/start": "https://other.example/old/post"])
+
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://other.example/resource/next")
+
+    }
+
+    func testMetaRefreshWithBaseTagThatRepeats() throws {
+
+        // With its base tag, the page reloads itself. The refresh is ignored, so only the usual two GETs are sent
+        let reload = "<base href=\"/\"><meta http-equiv=\"refresh\" content=\"300; url=blog/post\">"
+        XCTAssertEqual(try previewPage(head: reload).finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
+
+        // Every page refreshes to a new URL, because its base tag is relative to the page
+        let wait = "<base href=\"wait/\"><meta http-equiv=\"refresh\" content=\"0; url=post\">"
+        XCTAssertEqual(try previewPage(head: wait).finalUrl?.absoluteString, "https://example.com/blog/" + String(repeating: "wait/", count: 10) + "post")
+
+    }
+
     func testMetaRefreshThatRepeats() throws {
 
         // A page that reloads itself, and two pages that refresh to each other

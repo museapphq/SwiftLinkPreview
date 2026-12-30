@@ -362,12 +362,17 @@ extension SwiftLinkPreview {
 
                                 // A browser ignores a refresh in a comment or script, and in a noscript tag if it runs scripts
                                 if let html = self.decodePage( data, response: response )?.deleteTagByPattern( Regex.inactivePattern ) {
+                                    var page = Response()
+                                    page.finalUrl = pageURL
+
                                     for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
                                         if refreshed.count < Self.maximumRefreshes,
                                            Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
                                            let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
                                            let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
-                                           let redirectURL = URL( string: self.resolveURL( redirectString, base: pageURL ) ),
+                                           // The refresh is relative to the base tag before it. A browser hasn't read a later one yet
+                                           let start = html.range( of: meta )?.lowerBound,
+                                           let redirectURL = URL( string: self.addImagePrefixIfNeeded( redirectString, result: self.crawlMetaBase( String( html[..<start] ), result: page ) ) ),
                                            redirectURL != pageURL, !refreshed.contains( redirectURL ) {
                                             self.unshortenURL( redirectURL, refreshed: refreshed.union( [redirectURL] ), cancellable: cancellable, completion: completion, onError: onError )
                                             return
