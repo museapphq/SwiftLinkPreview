@@ -389,10 +389,11 @@ class ImageTests: XCTestCase {
 
     }
 
-    func testTwitterImageWithNoBreakSpace() throws {
+    func testTwitterImageAndVideoWithNoBreakSpace() throws {
 
         // It isn't the same file as one with a normal space
         XCTAssertEqual(try previewPage(head: "<meta name=\"twitter:image\" content=\"/a&nbsp;b.png\">").image, "https://example.com/a%C2%A0b.png")
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:video\" content=\"/a&nbsp;b.mp4\">").video, "https://example.com/a%C2%A0b.mp4")
 
     }
 

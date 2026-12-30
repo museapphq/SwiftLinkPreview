@@ -121,6 +121,10 @@ class TitleTests: XCTestCase {
 
         let texts = [
             "One<blockquote>two</blockquote>three": "One two three",
+            "<address>London</address><address>Paris</address>": "London Paris",
+            "<header>One</header><figure>two<figcaption>three</figcaption></figure><footer>four</footer>": "One two three four",
+            // Not a tag without its ">"
+            "Why a<b<c doesn't work": "Why a<b<c doesn't work",
             "<a title=\"A > B\" href=\"/c\">Details</a>": "Details",
             // Markup that a browser doesn't show
             "One <!--\n<b>comment</b>\n-->two": "One two",
