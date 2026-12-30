@@ -521,31 +521,39 @@ class ImageTests: XCTestCase {
 
     func testSingleQuotedSourceThatIsNotAnImage() throws {
 
-        // A placeholder for an image that a script loads, and the name of a variable in a script
-        for tag in ["<img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' data-src=\"/a.png\">", "<img :src='product.image'><img src=\"/a.png\">"] {
-            XCTAssertEqual(try previewPage(body: tag).images, ["https://example.com/a.png"], tag)
+        // A placeholder for an image that a script loads
+        for url in ["data:image/gif;base64,R0lGODlhAQABAAAAACw=", " data:image/gif;base64,R0lGODlhAQABAAAAACw="] {
+            XCTAssertEqual(try previewPage(body: "<img src='\(url)' data-src=\"/a.png\">").images, ["https://example.com/a.png"], url)
+        }
+
+        // An expression that a script replaces with a URL
+        for source in [":src='product.image'", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'"] {
+            XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
 
     }
 
     func testLongURLThatIsNotAnOpenGraphImage() {
 
-        let url = "data:image/png;base64," + String(repeating: "A", count: 30_000)
+        // This takes a few milliseconds, or more than a minute if the time grows with the square of the length
+        let url = "data:image/png;base64," + String(repeating: "A", count: 100_000)
         let start = Date()
 
         XCTAssertFalse(url.isOpenGraphImage())
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
 
     }
 
     func testTextThatLooksLikeAScriptTag() throws {
 
-        // The script tag in the description has no end, so the tags between it and the real script are active
-        let description = "<meta name=\"description\" content=\"How the <script> tag works\">\n"
+        // The script tag in the text isn't a tag, so the tags between it and the real script are active
+        let texts = ["<title>How the <script> tag works</title>\n", "<meta name=\"description\" content=\"How the <script> tag works\">\n", "<meta name='description' content='How the <b> and <script> tags work'>\n"]
         let script = "\n<script>\n" + String(repeating: "var a = 1;\n", count: 20_000) + "var tag = \"<img src='/pixel.gif'>\";\n</script>"
 
-        XCTAssertEqual(try previewPage(head: description + openGraphImage("/a.png") + script).images, ["https://example.com/a.png"])
-        XCTAssertEqual(try previewPage(head: description + script, body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"])
+        for text in texts {
+            XCTAssertEqual(try previewPage(head: text + openGraphImage("/a.png") + script).images, ["https://example.com/a.png"], text)
+            XCTAssertEqual(try previewPage(head: text + script, body: "<img src=\"/a.png\">").images, ["https://example.com/a.png"], text)
+        }
 
     }
 
@@ -553,7 +561,7 @@ class ImageTests: XCTestCase {
 
         let image = "<img src=\"/a.png\">"
 
-        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>"] {
+        for tag in ["<!--\n<img src=\"/old.png\">\n-->", "<script>\nvar tag = '<img src=\"/pixel.gif\">';\n</script>", "<!--\n<img src='/old.png'>\n-->", "<script>\nvar tag = \"<img src='\" + url + \"'>\";\n</script>", "<script>\nvar tag = \"<img src='/pixel.gif'>\";\n</script>", "<script>var tag = '<img src=\"/ad.png\"><script src=\"/ad.js\"><\\/script>';</script>"] {
             XCTAssertEqual(try previewPage(body: tag + image).images, ["https://example.com/a.png"], tag)
         }
 
