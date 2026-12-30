@@ -532,6 +532,7 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(head: "<meta property='og:title' content='John's Bakery'>").title, "John's Bakery")
         XCTAssertEqual(try previewPage(head: "<meta content='The dogs' home' property='og:title' />").title, "The dogs' home")
         XCTAssertEqual(try previewPage(head: "<meta name='description' content='It's fresh'>").description, "It's fresh")
+        XCTAssertEqual(try previewPage(head: "<meta content='Today's special = free shipping' property=\"og:title\">").title, "Today's special = free shipping")
 
         // An attribute without a value can follow the content
         for property in ["property='og:title'", "property=\"og:title\""] {
@@ -548,6 +549,23 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithApostropheInURL() throws {
+
+        // The text up to the apostrophe isn't an image. crawlMetaTags finds the whole URL
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='/uploads/O'Brien.jpg'>", body: "<img src=\"/a.png\">").images, ["https://example.com/uploads/O'Brien.jpg"])
+        XCTAssertEqual(try previewPage(body: "<img src='/uploads/O'Brien.jpg'><img src='/a.png'>").images, ["https://example.com/a.png"])
+
+    }
+
+    func testImageInAnAttribute() throws {
+
+        // The image is only shown when the button is clicked
+        for content in ["\"<b>Help</b><img src='/help.png'>\"", "'<b>Help</b><img src=\"/help.png\">'"] {
+            XCTAssertEqual(try previewPage(body: "<button data-bs-content=\(content)>Help</button><img src='/a.png'>").images, ["https://example.com/a.png"], content)
+        }
+
+    }
+
     func testSingleQuotedSourceThatIsNotAnImage() throws {
 
         // A placeholder for an image that a script loads
@@ -558,8 +576,10 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
         XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
 
-        // It's the only image if the data-src is empty
-        XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-src=\"\">").images, ["https://example.com/a.png"])
+        // It's the only image if the data-src isn't one
+        for url in ["", "/full/{{product.id}}.png", "/a_{width}x.png", "data:image/gif;base64,R0lGODlhAQABAAAAACw="] {
+            XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-src='\(url)'>").images, ["https://example.com/a.png"], url)
+        }
 
         // An expression that a script replaces with a URL
         for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'"] {
