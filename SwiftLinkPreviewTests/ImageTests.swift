@@ -410,6 +410,61 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageLinkRedirectedToPage() throws {
+
+        let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/photo.jpg": "https://www.example.org/photos/1"])
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://www.example.org/photos/a.png")
+        XCTAssertEqual(result.url?.absoluteString, "https://example.com/photo.jpg")
+        XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/photos/1")
+
+    }
+
+    func testImageLinkThatIsAPage() throws {
+
+        // Like the page about a file on Wikipedia, or an image link that redirects to a page with such a URL
+        for redirects in [[:], ["/photo.jpg": "https://example.com/wiki/File:Photo.jpg"]] {
+            let url = redirects.isEmpty ? "https://example.com/wiki/File:Photo.jpg" : "https://example.com/photo.jpg"
+            let result = try previewPage(at: url, head: openGraphImage("a.png"), redirectsOfGET: redirects)
+
+            XCTAssertEqual(result.title, "A page with images", url)
+            XCTAssertEqual(result.image, "https://example.com/wiki/a.png", url)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/wiki/File:Photo.jpg", url)
+        }
+
+    }
+
+    func testImageLinkIsNotDownloaded() throws {
+
+        let result = try previewPage(at: "https://example.com/photo.jpg", contentTypeOfHEAD: "image/jpeg", contentTypeOfGET: "image/jpeg")
+
+        XCTAssertEqual(result.title, "")
+        XCTAssertEqual(result.image, "https://example.com/photo.jpg")
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 0)
+
+    }
+
+    func testImageLinkWithErrorPageForHEAD() throws {
+
+        // A server that doesn't support HEAD can answer it with an HTML page, but the link is still an image
+        let result = try previewPage(at: "https://example.com/photo.jpg", contentTypeOfGET: "image/jpeg")
+
+        XCTAssertEqual(result.title, "")
+        XCTAssertEqual(result.image, "https://example.com/photo.jpg")
+
+    }
+
+    func testPageWithImageLinkInQuery() throws {
+
+        // The link in the query is previewed instead of the page, and that is an image
+        let result = try previewPage(at: "https://example.com/view?url=https%3A%2F%2Fcdn.example.org%2Fphoto.jpg", head: openGraphImage("a.png"))
+
+        XCTAssertEqual(result.title, "")
+        XCTAssertEqual(result.image, "https://cdn.example.org/photo.jpg")
+
+    }
+
     func testRedirectToURLWithAnotherURLInQuery() throws {
 
         // The page is the login page, not the one to return to
