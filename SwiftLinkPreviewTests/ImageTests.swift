@@ -576,7 +576,7 @@ class ImageTests: XCTestCase {
         }
 
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
-        for name in ["data-lazy-src", "data-lazysrc", "data-flickity-lazyload-src"] {
+        for name in ["data-lazy-src", "data-lazysrc", "data-flickity-lazyload-src", "data-orig-src", "data-wpfc-original-src"] {
             for attributes in ["src='/blank.gif' \(name)=\"/a.png\"", "src='/blank.gif' \(name)='/a.png'", "\(name)='/a.png'"] {
                 XCTAssertEqual(try previewPage(body: "<img \(attributes)>").images, ["https://example.com/a.png"], attributes)
             }
