@@ -388,7 +388,8 @@ extension SwiftLinkPreview {
                         let isErrorOfHEAD = (response as? HTTPURLResponse).map { $0.statusCode >= 400 } ?? false
                         let isLoadedLater = !isImageLink && self.extractInURLRedirectionIfNeeded( url ) == url
 
-                        // An image link is only loaded if it is known to be a page, so look for XHTML too. Other links are always loaded
+                        // extractInfo only loads a final URL with an image extension if this GET shows that it is a page, so XHTML
+                        // needs this GET too. It loads any other final URL without it
                         let mimeType = response?.mimeType ?? ""
                         if !( isErrorOfHEAD && isLoadedLater ), mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && isImageLink ) {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
@@ -528,7 +529,7 @@ extension SwiftLinkPreview {
 
             if !cancellable.isCancelled {
                 if let source = self.decodePage(data, response: httpResponse) {
-                    // unshortenURL doesn't look for a refresh if HEAD is an error or isn't HTML, and some servers only send the page for GET.
+                    // unshortenURL can skip the search for a refresh, for example if HEAD isn't HTML, so look for one here too.
                     // The type can also be application/xhtml+xml
                     if httpResponse.mimeType?.contains("html") ?? false,
                         let redirectURL = self.refreshURL(in: source, pageURL: httpResponse.url ?? url, refreshed: refreshed) {
