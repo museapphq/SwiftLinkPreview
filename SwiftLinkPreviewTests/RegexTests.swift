@@ -87,6 +87,85 @@ class RegexTests: XCTestCase {
 
     }
 
+    func testRedirectionKeepsFragmentAndIgnoresOtherParameters() {
+
+        for (link, expected) in [
+            ("https://www.example.com/404?url=http%3A%2F%2Fwww.example.org%2Fpage#specs", "http://www.example.org/page#specs"),
+            ("https://www.example.com/404?a=1&url=http%3A%2F%2Fwww.example.org%2Fpage&b=2", "http://www.example.org/page"),
+            // Only the first target is used
+            ("https://www.example.com/404?url=http%3A%2F%2Fwww.example.org%2Fpage&url=http%3A%2F%2Fwww.example.net%2F", "http://www.example.org/page")
+        ] {
+
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, expected])
+
+        }
+
+    }
+
+    func testParameterWithLongerNameIsNotARedirection() {
+
+        // A login page has the page to go back to in its query
+        for link in [
+            "https://www.example.com/login?return_url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/login?a=1&return_url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/share?imageurl=https%3A%2F%2Fwww.example.org%2Fphoto.png",
+            // The url is part of the value of next
+            "https://www.example.com/login?next=/search?url=https%3A%2F%2Fwww.example.org%2Fpage"
+        ] {
+
+            // The link itself is requested twice: a HEAD to find redirects, then a GET for the page
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
+
+        }
+
+    }
+
+    func testRedirectionToPathOfPageIsIgnored() {
+
+        let link = "https://www.example.com/login?url=%2Fmembers%2Fpost"
+
+        XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
+
+    }
+
+    func testImageSearchResultIsPreviewedAsItsImage() {
+
+        // Google and Bing have the image in a parameter with a longer name. The page of the image can come before it.
+        for link in [
+            "https://www.google.com/imgres?imgurl=https%3A%2F%2Fwww.example.org%2Fphoto.png&imgrefurl=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.google.com/imgres?imgrefurl=https%3A%2F%2Fwww.example.org%2Fpage&imgurl=https%3A%2F%2Fwww.example.org%2Fphoto.png",
+            "https://www.bing.com/images/search?view=detailV2&mediaurl=https%3a%2f%2fwww.example.org%2fphoto.png&exph=600"
+        ] {
+
+            XCTAssertEqual(previewWithoutNetwork(link).response?.image, "https://www.example.org/photo.png", link)
+
+        }
+
+    }
+
+    func testRedirectionAfterParameterWithLongerName() {
+
+        let link = "https://www.example.com/login?return_url=%2Faccount&url=https%3A%2F%2Fwww.example.org%2Fpage"
+
+        XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, "https://www.example.org/page"])
+
+    }
+
+    func testRedirectionOutsideTheQueryIsIgnored() {
+
+        for link in [
+            "https://www.example.com/url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page#url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page#?url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page?a=1#tab=details&url=https%3A%2F%2Fwww.example.org%2Fpage"
+        ] {
+
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
+
+        }
+
+    }
+
     func testRedirectionToOtherSchemeIsNotRequested() {
 
         for link in [

@@ -191,12 +191,14 @@ open class SwiftLinkPreview: NSObject {
     /*
      Extract url redirection inside the GET query.
      Like https://www.dji.com/404?url=http%3A%2F%2Fwww.dji.com%2Fmatrice600-pro%2Finfo#specs -> http://www.dji.com/matrice600-pro/info#specs
+     Google (imgurl) and Bing (mediaurl) link to an image that way. Other longer names, like return_url, aren't a redirection.
      */
     private func extractInURLRedirectionIfNeeded(_ url: URL) -> URL {
         var url = url
         var absoluteString = url.absoluteString + "&id=12"
 
-        if let range = absoluteString.range(of: "url="),
+        // The first of these parameters in the query, not in the path or the fragment
+        if let range = absoluteString.range(of: "^[^?#]*[?]([^&#]*&)*?(img|media)?url=", options: .regularExpression),
             let lastChar = absoluteString.last,
             let lastCharIndex = absoluteString.range(of: String(lastChar), options: .backwards, range: nil, locale: nil) {
             absoluteString = String(absoluteString[range.upperBound ..< lastCharIndex.upperBound])
