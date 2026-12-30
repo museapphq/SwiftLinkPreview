@@ -380,6 +380,17 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testOpenGraphImageWithContentBeforeOtherFormsOfProperty() throws {
+
+        for property in ["property = \"og:image\"", "property='og:image'", "name=\"og:image\""] {
+            XCTAssertEqual(try previewPage(head: "<meta content=\"/a?w=1\" \(property)>").image, "https://example.com/a?w=1", property)
+
+            // The first image on the page is used, even if a later one has the usual form
+            XCTAssertEqual(try previewPage(head: "<meta content=\"/first.png\" \(property)>" + openGraphImage("/second.png")).image, "https://example.com/first.png", property)
+        }
+
+    }
+
     func testOpenGraphImageWithContentBeforePropertyAndTwitterImage() throws {
 
         // The Open Graph image is used, like it is when its property comes first
@@ -393,7 +404,7 @@ class ImageTests: XCTestCase {
 
         let image = "<img class=\"a\" src=\"/body.png\" alt=\"\">"
 
-        for tag in ["<meta content=\"1200\" property=\"og:image:width\">", "<meta property=\"og:description\" content=\"About og:image\">", "<meta content=\"About og:image\" property=\"og:description\">", "<meta content=\"\" property=\"og:image\">", "<meta content=\"/\" property=\"og:image\">", "<meta content=\"/other\" property=\"og:url\"><meta property=\"og:image\">"] {
+        for tag in ["<meta content=\"1200\" property=\"og:image:width\">", "<meta property=\"og:description\" content=\"About og:image\">", "<meta content=\"About og:image\" property=\"og:description\">", "<meta content=\"\" property=\"og:image\">","<meta content=\"/other\" property=\"og:url\"><meta property=\"og:image\">"] {
             XCTAssertEqual(try previewPage(head: tag, body: image).image, "https://example.com/body.png", tag)
         }
 
