@@ -126,9 +126,10 @@ class Regex {
     // without an error when it runs out of memory for them, for example in a large data URL
     static func openingTagPattern(_ tag: String) -> String {
 
-        let headTag = "</?(?:head|body|title|base|link|meta|script)\\b"
+        // Any case, because deleteTagByPattern is case-sensitive
+        let headTag = "(?i:</?(?:head|body|title|base|link|meta|script|style)\\b)"
         let value = ["\"", "'"].map {
-            "\($0)(?>[^\($0)<>]*)\($0)|\($0)(?>(?:(?>[^\($0)<]+)|(?!\(headTag))<)*)\($0)(?=\\s|/?>)"
+            "\($0)(?>[^\($0)<>]*)\($0)|\($0)(?![^\($0)]*\(headTag))(?>[^\($0)]*)\($0)(?=\\s|/?>)"
         }.joined(separator: "|")
 
         return "<\(tag)\\b((?>(?:(?>[^<>=]+)|=(?>(?:\\s*(?:\(value)))?)|<(?![a-zA-Z/!]))*))(?:>|(?=<))"
