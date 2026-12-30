@@ -496,6 +496,17 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testShortURLsWithSingleQuotes() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='a'><meta property='og:title' content='Title'>").images, ["https://example.com/blog/a"])
+        XCTAssertEqual(try previewPage(body: "<img src='a' alt='Photo'>").images, ["https://example.com/blog/a"])
+
+        for url in ["", " "] {
+            XCTAssertEqual(try previewPage(head: "<meta property='og:image' content='\(url)'>", body: "<img src='\(url)' alt='Photo'><img src='/b.png'>").images, ["https://example.com/b.png"], url.debugDescription)
+        }
+
+    }
+
     func testOtherMetaTagsWithSingleQuotes() throws {
 
         for (property, content) in [("'", "'"), ("\"", "'"), ("'", "\"")] {
