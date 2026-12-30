@@ -11,11 +11,12 @@ import Foundation
 class Regex {
 
     static let imagePattern = "(.+?)\\.(gif|jpg|jpeg|png|bmp)$"
-    static let openGraphImagePattern = "(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
+    static let openGraphImagePattern = "^(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s][^']*(?='))[\"']"
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=" + quotedImageURLPattern + "(.*?)[/]?>"
+    // Skips a binding like :src='product.image', and a single-quoted inline image, which is often the placeholder of a data-src
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)(?<!:)src=(?!'data:)" + quotedImageURLPattern + "(.*?)[/]?>"
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
@@ -29,7 +30,8 @@ class Regex {
     static let linkPattern = Regex.openingTagPattern("link")
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
-    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>"
+    // A script starts at the last "<script" before its end, because the title or description can have a "<script>" as text
+    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b(?:(?!<script\\b).)*?</script\\s*>"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
     static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
