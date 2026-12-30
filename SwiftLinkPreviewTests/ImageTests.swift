@@ -116,13 +116,15 @@ class ImageTests: XCTestCase {
     // MARK: - Relative URLs
     // Preview a page that is served locally, so the result doesn't depend on the network
     // Refreshes and redirects are listed by the path of the page that has them
-    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", encoding: String.Encoding = .utf8, cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
+    private func previewPage(at url: String = "https://example.com/blog/post", head: String = "", body: String = "", refreshes: [String: String] = [:], redirectsOfGET: [String: String] = [:], statusOfHEAD: Int = 200, contentTypeOfHEAD: String = "text/html", contentTypeOfGET: String = "text/html; charset=utf-8", contentTypeOfSecondGET: String? = nil, encoding: String.Encoding = .utf8, cache: Cache = DisabledCache.instance, file: StaticString = #filePath, line: UInt = #line) throws -> Response {
 
         PageStub.html = "<html><head><title>A page with images</title>\(head)</head><body>\(body)</body></html>"
         PageStub.refreshes = refreshes
         PageStub.redirectsOfGET = redirectsOfGET
+        PageStub.statusOfHEAD = statusOfHEAD
         PageStub.contentTypeOfHEAD = contentTypeOfHEAD
         PageStub.contentTypeOfGET = contentTypeOfGET
+        PageStub.contentTypeOfSecondGET = contentTypeOfSecondGET
         PageStub.encoding = encoding
         PageStub.userAgentsOfGET = []
 
@@ -412,12 +414,19 @@ class ImageTests: XCTestCase {
 
     func testImageLinkRedirectedToPage() throws {
 
-        let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/photo.jpg": "https://www.example.org/photos/1"])
+        for contentType in ["text/html; charset=utf-8", "application/xhtml+xml; charset=utf-8"] {
+            let cache = InMemoryCache()
+            let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/photo.jpg": "https://www.example.org/photos/1"], contentTypeOfGET: contentType, cache: cache)
 
-        XCTAssertEqual(result.title, "A page with images")
-        XCTAssertEqual(result.image, "https://www.example.org/photos/a.png")
-        XCTAssertEqual(result.url?.absoluteString, "https://example.com/photo.jpg")
-        XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/photos/1")
+            XCTAssertEqual(result.title, "A page with images", contentType)
+            XCTAssertEqual(result.image, "https://www.example.org/photos/a.png", contentType)
+            XCTAssertEqual(result.url?.absoluteString, "https://example.com/photo.jpg", contentType)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/photos/1", contentType)
+
+            // The page is cached for the link, not for the page that only the GET was redirected to
+            XCTAssertNotNil(cache.slp_getCachedResponse(url: "https://example.com/photo.jpg"), contentType)
+            XCTAssertNil(cache.slp_getCachedResponse(url: "https://www.example.org/photos/1"), contentType)
+        }
 
     }
 
@@ -448,10 +457,21 @@ class ImageTests: XCTestCase {
     func testImageLinkWithErrorPageForHEAD() throws {
 
         // A server that doesn't support HEAD can answer it with an HTML page, but the link is still an image
-        let result = try previewPage(at: "https://example.com/photo.jpg", contentTypeOfGET: "image/jpeg")
+        let result = try previewPage(at: "https://example.com/photo.jpg", statusOfHEAD: 405, contentTypeOfGET: "image/jpeg")
 
         XCTAssertEqual(result.title, "")
         XCTAssertEqual(result.image, "https://example.com/photo.jpg")
+
+    }
+
+    func testImageLinkThatIsAPageOnlyOnce() throws {
+
+        // Some image hosts show a page first, and the image itself to a visitor that has the cookie of that page
+        let result = try previewPage(at: "https://example.com/photo.jpg", contentTypeOfSecondGET: "image/jpeg")
+
+        XCTAssertEqual(result.title, "")
+        XCTAssertEqual(result.image, "https://example.com/photo.jpg")
+        XCTAssertEqual(result.images, ["https://example.com/photo.jpg"])
 
     }
 
@@ -462,6 +482,18 @@ class ImageTests: XCTestCase {
 
         XCTAssertEqual(result.title, "")
         XCTAssertEqual(result.image, "https://cdn.example.org/photo.jpg")
+
+    }
+
+    func testRedirectToPageWithImageLinkInQuery() throws {
+
+        // The link in the query is the page that the GET was redirected to
+        let target = "https://example.org/wiki/File:Photo.jpg"
+        let result = try previewPage(at: "https://example.com/view?url=https%3A%2F%2Fexample.org%2Fwiki%2FFile%3APhoto.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/view": target])
+
+        XCTAssertEqual(result.title, "A page with images")
+        XCTAssertEqual(result.image, "https://example.org/wiki/a.png")
+        XCTAssertEqual(result.finalUrl?.absoluteString, target)
 
     }
 
@@ -653,8 +685,10 @@ private class PageStub: URLProtocol {
     static var html = ""
     static var refreshes: [String: String] = [:]
     static var redirectsOfGET: [String: String] = [:]
+    static var statusOfHEAD = 200
     static var contentTypeOfHEAD = "text/html"
     static var contentTypeOfGET = "text/html; charset=utf-8"
+    static var contentTypeOfSecondGET: String?
     static var encoding = String.Encoding.utf8
     static var userAgentsOfGET: [String?] = []
 
@@ -679,8 +713,9 @@ private class PageStub: URLProtocol {
 
         if !isHEAD { PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent")) }
 
-        let contentType = isHEAD ? PageStub.contentTypeOfHEAD : PageStub.contentTypeOfGET
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])!
+        let contentTypeOfGET = PageStub.userAgentsOfGET.count == 2 ? PageStub.contentTypeOfSecondGET : nil
+        let contentType = isHEAD ? PageStub.contentTypeOfHEAD : contentTypeOfGET ?? PageStub.contentTypeOfGET
+        let response = HTTPURLResponse(url: url, statusCode: isHEAD ? PageStub.statusOfHEAD : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if !isHEAD {
             let refresh = PageStub.refreshes[url.path].map { "<meta http-equiv=\"refresh\" content=\"\($0)\">" }
