@@ -32,8 +32,10 @@ class Regex {
     static let scriptPattern = "<script(.*?)>"
     static let commentPattern = "<!--(.*?)-->"
     // Replace the matches with "$1" to remove comments and scripts. Group 1 has a whole title or any other tag, to keep it:
-    // a "<script>" in a title or in the value of an attribute is text, not the start of a script
-    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>|(<title\\b.*?</title\\s*>|<[a-z](?:[^>=]++|=\\s*(?:\"[^\"]*\"|'[^']*')?)*+>)"
+    // a "<script>" in a title or in the value of an attribute is text, not the start of a script. openingTagPattern can't
+    // be used here, because it ends a value at a "<script>". Like there, a quote only ends a value at the end of the attribute,
+    // and the groups are atomic to save memory
+    static let commentOrScriptPattern = "(?is)<!--.*?-->|<script\\b.*?</script\\s*>|(<title\\b.*?</title\\s*>|<[a-z](?>(?:(?>[^>=]+)|=\\s*(?:(?:\"[^\"]*\"|'[^']*')(?=[\\s/>]))?)*)>)"
     static let inactivePattern = "(?is)<!--.*?-->|<(noscript|script)\\b.*?</\\1\\s*>"
     static let refreshURLPattern = "(?:^|;)\\s*url\\s*=\\s*[\"']?((?<=\")[^\"]+|(?<=')[^']+|(?<![\"'])[^\"'\\s].*)"
     static let pricePattern = "itemprop=\"price\" content=\"([^\"]*)\""
