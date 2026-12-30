@@ -363,7 +363,7 @@ class ImageTests: XCTestCase {
 
         // The text up to the next quote isn't part of the image
         XCTAssertEqual(try previewPage(head: openGraphImage("a") + "<meta property=\"og:title\" content=\"Title\">").images, ["https://example.com/blog/a"])
-        XCTAssertEqual(try previewPage(head: openGraphImage("a") + openGraphImage("b")).images, ["https://example.com/blog/a", "https://example.com/blog/b"])
+        XCTAssertEqual(slp.crawlImages(openGraphImage("a") + openGraphImage("b"), result: Response()).images, ["a", "b"])
 
     }
 
@@ -373,7 +373,7 @@ class ImageTests: XCTestCase {
 
         // The text up to the next quote isn't part of the image
         XCTAssertEqual(try previewPage(body: "<img src=\"a\" alt=\"Photo\">").images, ["https://example.com/blog/a"])
-        XCTAssertEqual(try previewPage(body: "<img src=\"a\"><img src=\"b\">").images, ["https://example.com/blog/a", "https://example.com/blog/b"])
+        XCTAssertEqual(slp.crawlImages("<img src=\"a\"><img src=\"b\">", result: Response()).images, ["a", "b"])
 
     }
 
