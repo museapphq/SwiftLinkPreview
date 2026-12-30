@@ -108,15 +108,23 @@ class RegexTests: XCTestCase {
         for link in [
             "https://www.example.com/login?return_url=https%3A%2F%2Fwww.example.org%2Fpage",
             "https://www.example.com/login?a=1&return_url=https%3A%2F%2Fwww.example.org%2Fpage",
-            "https://www.example.com/share?imageurl=https%3A%2F%2Fwww.example.org%2Fphoto.png"
+            "https://www.example.com/share?imageurl=https%3A%2F%2Fwww.example.org%2Fphoto.png",
+            // The url is part of the value of next
+            "https://www.example.com/login?next=/search?url=https%3A%2F%2Fwww.example.org%2Fpage"
         ] {
 
-            let result = previewWithoutNetwork(link)
-
-            XCTAssertEqual(Set(result.requestedURLs), [link])
-            XCTAssertNil(result.response?.image, link)
+            // The link itself is requested twice: a HEAD to find redirects, then a GET for the page
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
 
         }
+
+    }
+
+    func testRedirectionToPathOfPageIsIgnored() {
+
+        let link = "https://www.example.com/login?url=%2Fmembers%2Fpost"
+
+        XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
 
     }
 
@@ -148,10 +156,11 @@ class RegexTests: XCTestCase {
         for link in [
             "https://www.example.com/url=https%3A%2F%2Fwww.example.org%2Fpage",
             "https://www.example.com/page#url=https%3A%2F%2Fwww.example.org%2Fpage",
-            "https://www.example.com/page#?url=https%3A%2F%2Fwww.example.org%2Fpage"
+            "https://www.example.com/page#?url=https%3A%2F%2Fwww.example.org%2Fpage",
+            "https://www.example.com/page?a=1#tab=details&url=https%3A%2F%2Fwww.example.org%2Fpage"
         ] {
 
-            XCTAssertEqual(Set(previewWithoutNetwork(link).requestedURLs), [link])
+            XCTAssertEqual(previewWithoutNetwork(link).requestedURLs, [link, link])
 
         }
 
