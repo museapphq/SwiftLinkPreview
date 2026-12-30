@@ -497,6 +497,9 @@ class ImageTests: XCTestCase {
         // The refresh is relative to the page if the base tag is in a comment
         XCTAssertEqual(try previewPage(head: "<!--\n<base href=\"https://staging/\">\n-->" + refresh).finalUrl?.absoluteString, "https://example.com/blog/next")
 
+        // A browser resolves the refresh as soon as it reads it, so a base tag after it is not used
+        XCTAssertEqual(try previewPage(head: refresh + "<base href=\"https://other.example/b/\">").finalUrl?.absoluteString, "https://example.com/blog/next")
+
     }
 
     func testMetaRefreshWithBaseTagRelativeToRedirectedPage() throws {
@@ -510,9 +513,10 @@ class ImageTests: XCTestCase {
 
     func testMetaRefreshWithBaseTagThatRepeats() throws {
 
-        // With its base tag, the page reloads itself
+        // With its base tag, the page reloads itself. The refresh is ignored, so only the usual two GETs are sent
         let reload = "<base href=\"/\"><meta http-equiv=\"refresh\" content=\"300; url=blog/post\">"
         XCTAssertEqual(try previewPage(head: reload).finalUrl?.absoluteString, "https://example.com/blog/post")
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 2)
 
         // Every page refreshes to a new URL, because its base tag is relative to the page
         let wait = "<base href=\"wait/\"><meta http-equiv=\"refresh\" content=\"0; url=post\">"
