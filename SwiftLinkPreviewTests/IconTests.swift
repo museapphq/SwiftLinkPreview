@@ -88,8 +88,41 @@ class IconTests: XCTestCase {
         XCTAssertEqual(icon("<link rel='shortcut icon' href=''>" + link), "https://example.com/favicon.ico")
         XCTAssertEqual(icon("<link rel=\"shortcut icon\">" + link), "https://example.com/favicon.ico")
 
-        // The link pattern stops at the first ">", so this href is incomplete
-        XCTAssertEqual(icon("<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text>A</text></svg>\"><link rel=\"icon\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+        // Without its closing quote, it isn't known where this href ends
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"/broken.ico><link rel=\"icon\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+    }
+
+    func testLinkOnSeveralLines() {
+        XCTAssertEqual(icon("<link rel=\"icon\"\n  href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link\r\n\trel='icon'\r\n\thref='/favicon.ico'\r\n/>"), "https://example.com/favicon.ico")
+    }
+
+    func testLinkWithGreaterThanInValue() {
+        XCTAssertEqual(icon("<link rel=\"icon\" title=\"A > B\" href=\"/favicon.ico\">"), "https://example.com/favicon.ico")
+        XCTAssertEqual(icon("<link rel='icon' title = 'A > B' href='/favicon.ico'/>"), "https://example.com/favicon.ico")
+
+        let svg = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text>A</text></svg>"
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"\(svg)\"><link rel=\"icon\" href=\"/favicon.ico\">"), svg)
+    }
+
+    func testLinkAfterBrokenLink() {
+        // The next quote on the page belongs to the next link, so it doesn't close the value of the broken one
+        for broken in ["<link rel=\"icon\" href=\"/broken.ico>", "<link rel='icon' href='/broken.ico>", "<link rel=\"icon\" href=\"/broken.ico", "<link rel=\"icon\" "] {
+            for link in ["<link rel=\"icon\" href=\"/favicon.ico\">", "<link rel='icon' href='/favicon.ico'>"] {
+                XCTAssertEqual(icon(broken + "\n" + link), "https://example.com/favicon.ico", broken + link)
+            }
+        }
+    }
+
+    func testManyBrokenLinksOnLargePage() {
+        // Searching the rest of the page again for every broken link would take minutes
+        for broken in ["<link\n", "<link a=\"\n", "<link a='\n", "<link a=\">\n"] {
+            let page = String(repeating: broken, count: 250_000 / broken.count) + "<link rel=\"icon\" href=\"/favicon.ico\">"
+            let start = Date()
+
+            XCTAssertEqual(icon(page), "https://example.com/favicon.ico", broken)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 5, broken)
+        }
     }
 
     func testLinkWithOtherQuotes() {
