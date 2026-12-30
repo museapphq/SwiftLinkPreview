@@ -414,18 +414,20 @@ class ImageTests: XCTestCase {
 
     func testImageLinkRedirectedToPage() throws {
 
-        for contentType in ["text/html; charset=utf-8", "application/xhtml+xml; charset=utf-8"] {
+        // A server can send XHTML only to a client that accepts it, and the HEAD doesn't say that it does
+        for (contentTypeOfHEAD, contentTypeOfGET) in [("text/html", "text/html"), ("text/html", "application/xhtml+xml"), ("application/xhtml+xml", "application/xhtml+xml")] {
             let cache = InMemoryCache()
-            let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/photo.jpg": "https://www.example.org/photos/1"], contentTypeOfGET: contentType, cache: cache)
+            let result = try previewPage(at: "https://example.com/photo.jpg", head: openGraphImage("a.png"), redirectsOfGET: ["/photo.jpg": "https://www.example.org/photos/1"], contentTypeOfHEAD: contentTypeOfHEAD, contentTypeOfGET: contentTypeOfGET, cache: cache)
+            let types = "HEAD \(contentTypeOfHEAD), GET \(contentTypeOfGET)"
 
-            XCTAssertEqual(result.title, "A page with images", contentType)
-            XCTAssertEqual(result.image, "https://www.example.org/photos/a.png", contentType)
-            XCTAssertEqual(result.url?.absoluteString, "https://example.com/photo.jpg", contentType)
-            XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/photos/1", contentType)
+            XCTAssertEqual(result.title, "A page with images", types)
+            XCTAssertEqual(result.image, "https://www.example.org/photos/a.png", types)
+            XCTAssertEqual(result.url?.absoluteString, "https://example.com/photo.jpg", types)
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/photos/1", types)
 
             // The page is cached for the link, not for the page that only the GET was redirected to
-            XCTAssertNotNil(cache.slp_getCachedResponse(url: "https://example.com/photo.jpg"), contentType)
-            XCTAssertNil(cache.slp_getCachedResponse(url: "https://www.example.org/photos/1"), contentType)
+            XCTAssertNotNil(cache.slp_getCachedResponse(url: "https://example.com/photo.jpg"), types)
+            XCTAssertNil(cache.slp_getCachedResponse(url: "https://www.example.org/photos/1"), types)
         }
 
     }
@@ -461,6 +463,8 @@ class ImageTests: XCTestCase {
 
         XCTAssertEqual(result.title, "")
         XCTAssertEqual(result.image, "https://example.com/photo.jpg")
+        // The GET that looked for a refresh got the image, so it isn't loaded again
+        XCTAssertEqual(PageStub.userAgentsOfGET.count, 1)
 
     }
 
