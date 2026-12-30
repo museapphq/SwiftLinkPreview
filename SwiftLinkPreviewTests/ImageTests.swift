@@ -562,6 +562,8 @@ class ImageTests: XCTestCase {
         // The image is only shown when the button is clicked
         for content in ["\"<b>Help</b><img src='/help.png'>\"", "'<b>Help</b><img src=\"/help.png\">'"] {
             XCTAssertEqual(try previewPage(body: "<button data-bs-content=\(content)>Help</button><img src='/a.png'>").images, ["https://example.com/a.png"], content)
+            XCTAssertEqual(try previewPage(body: "<img src='/a.png' data-bs-content=\(content)>").images, ["https://example.com/a.png"], content)
+            XCTAssertEqual(try previewPage(body: "<img :src='product.image' data-bs-content=\(content)><img src='/a.png'>").images, ["https://example.com/a.png"], content)
         }
 
     }
@@ -582,8 +584,9 @@ class ImageTests: XCTestCase {
         }
 
         // An expression that a script replaces with a URL
-        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'"] {
+        for source in [":src='product.image'", ":src=\"product.image\"", "v-bind:src='product.image'", ":data-src='product.image'", "ng-src='{{product.image}}'", "ng-src='/img/{{product.id}}.png'", "data-src='/a_{width}x.png'"] {
             XCTAssertEqual(try previewPage(body: "<img \(source)><img src=\"/a.png\">").images, ["https://example.com/a.png"], source)
+            XCTAssertEqual(try previewPage(body: "<img \(source) src=\"/a.png\">").images, ["https://example.com/a.png"], source)
         }
 
     }
