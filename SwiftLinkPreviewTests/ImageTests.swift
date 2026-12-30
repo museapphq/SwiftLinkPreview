@@ -401,9 +401,32 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testPageWithEntitiesThatAreEncodedTwice() throws {
+
+        let head = """
+            <meta property="og:title" content="A&amp;nbsp;title">
+            <meta property="og:description" content="A&amp;nbsp;description">
+            <meta property="og:video" content="/a&amp;nbsp;video.mp4">
+            <link rel="icon" href="/an&amp;nbsp;icon.png">
+            """
+
+        for image in [openGraphImage("/an&amp;nbsp;image.png"), "<meta name=\"twitter:image\" content=\"/an&amp;nbsp;image.png\">", "<img src=\"/an&amp;nbsp;image.png\">"] {
+            let result = try previewPage(head: head, body: image)
+
+            XCTAssertEqual(result.title, "A&nbsp;title")
+            XCTAssertEqual(result.description, "A&nbsp;description")
+            XCTAssertEqual(result.video, "https://example.com/a&nbsp;video.mp4")
+            XCTAssertEqual(result.icon, "https://example.com/an&nbsp;icon.png")
+            XCTAssertEqual(result.image, "https://example.com/an&nbsp;image.png", image)
+        }
+
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=/a&amp;nbsp;page"]).finalUrl?.absoluteString, "https://example.com/a&nbsp;page")
+
+    }
+
     func testImageWithTextThatIsNotAnEntity() throws {
 
-        // Only a complete entity is decoded, and only once
+        // A name before a "=" isn't an entity, and an entity is only decoded once
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&copy=2")).image, "https://example.com/p.png?w=1&copy=2")
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;amp;b")).image, "https://example.com/p.png?q=a&amp;b")
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;eacute;b")).image, "https://example.com/p.png?q=a&eacute;b")

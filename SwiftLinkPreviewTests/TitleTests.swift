@@ -98,6 +98,25 @@ class TitleTests: XCTestCase {
 
     }
 
+    func testDecodingOnlyOnce() {
+
+        // "&amp;nbsp;" is the text "&nbsp;", not a space
+        let texts = [
+            "a&amp;nbsp;b": "a&nbsp;b",
+            "a&amp;amp;nbsp;b": "a&amp;nbsp;b",
+            "a&#38;nbsp;b&#x26;eacute;c": "a&nbsp;b&eacute;c",
+            "a&amp;#233;b&amp;copy c": "a&#233;b&copy c",
+            "&amp;lt;b&amp;gt;": "&lt;b&gt;"
+        ]
+
+        for (html, text) in texts {
+            XCTAssertEqual(html.decoded, text, html)
+            XCTAssertEqual(html.entitiesDecoded, text, html)
+            XCTAssertEqual(slp.crawlTitle("<title>\(html)</title>", result: Response()).result.title, text, html)
+        }
+
+    }
+
     func testDecodingTextWithAURL() {
 
         XCTAssertEqual("See /p?a=1&copy=2".decoded, "See /p?a=1&copy=2")
