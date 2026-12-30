@@ -784,7 +784,7 @@ extension SwiftLinkPreview {
                     result.image = imgs.first
                 } else {
                     // If no OpenGraph image found pick any from <img/> tag to show.
-                    let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2)
+                    let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2).filter { !$0.isEmpty }
                     if !values.isEmpty {
                         let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
                         result.images = imgs
