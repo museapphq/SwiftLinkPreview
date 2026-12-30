@@ -119,13 +119,19 @@ class Regex {
     }
 
     // Return opening tag pattern. The tag can span several lines, and a quoted value in it can contain "<" or ">".
-    // If a value has no closing quote, the next quote on the page usually opens a value of a later tag: it comes after
-    // a "=", or right before some text. That quote is skipped, so a broken tag ends at its first ">" or at the next tag.
-    // The possessive quantifiers ("++", "*+" and "?+") keep broken tags from being slow on a large page
+    // If a closing quote is missing, the next quote on the page can be far away, in a later tag or in text. So a value with
+    // "<" or ">" in it only counts if its closing quote ends the attribute, and if it has no other tag of the page's head
+    // in it. If it doesn't count, or if the tag has no ">", the tag ends at the first ">" or before the next tag.
+    // Use atomic groups, "(?>[^<]*)", and not "[^<]*+": that saves a state for every character, and the regex engine stops
+    // without an error when it runs out of memory for them, for example in a large data URL
     static func openingTagPattern(_ tag: String) -> String {
 
-        let value = ["\"", "'"].map { "\($0)[^\($0)<>]*+\($0)|\($0)[^\($0)]*+(?<!=)\($0)(?=[\\s/>])" }.joined(separator: "|")
-        return "<" + tag + "\\b((?:[^<>=]++|=(?:\\s*+(?:" + value + "))?+|<(?![a-zA-Z/!]))*+)(?:>|(?=<))"
+        let headTag = "</?(?:head|body|title|base|link|meta|script)\\b"
+        let value = ["\"", "'"].map {
+            "\($0)(?>[^\($0)<>]*)\($0)|\($0)(?>(?:(?>[^\($0)<]+)|(?!\(headTag))<)*)\($0)(?=\\s|/?>)"
+        }.joined(separator: "|")
+
+        return "<\(tag)\\b((?>(?:(?>[^<>=]+)|=(?>(?:\\s*(?:\(value)))?)|<(?![a-zA-Z/!]))*))(?:>|(?=<))"
 
     }
 
