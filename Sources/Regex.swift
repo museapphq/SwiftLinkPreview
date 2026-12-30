@@ -14,18 +14,19 @@ class Regex {
     static let openGraphImagePattern = "^(.+?)\\.(gif||jpg|jpeg|png|bmp)$"
     static let videoTagPattern = "<video[^>]+src=\"([^\"]+)"
     static let secondaryVideoTagPattern = "og:video\"(.+?)content=\"([^\"](.+?))\"(.+?)[/]?>"
-    // A single-quoted URL with "<" in it has no closing quote, and runs into the next tag
+    // A single-quoted URL can't have a "<" in it, so that one without a closing quote doesn't run into the next tag
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s<][^'<]*(?='))[\"']"
-    // Skips a binding like :src='product.image'. Also skips a single-quoted source that is a template, like
-    // '{{product.image}}', or a placeholder: an inline image, or any image with a data-src after it in the same tag
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?)src=(?<!:[\\w\\-]{0,30}src=)(?!'(?:\\s*data:|[^']*(?:\\{\\{|'[^<>]*\\sdata-[\\w\\-]*src=)))" + quotedImageURLPattern + "(.*?)[/]?>"
+    // The name of the attribute has to follow a space or a quote, to skip a binding like :src='product.image'. Also skips
+    // a single-quoted source that is a template, like '{{product.image}}', or a placeholder: an inline image, or any image
+    // with a data-src after it in the same tag. In double quotes, those are found as they always were
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?(?<=[\\s\"'])[\\w\\-]*)src=(?!'(?:\\s*data:|[^']*(?:\\{\\{|'(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?(?<=[\\s\"'])data-[\\w\\-]*src=[\"']\\s*[^\\s\"'])))" + quotedImageURLPattern + "(.*?)[/]?>"
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
     static let metaTagPattern = Regex.openingTagPattern("meta")
     static let baseTagPattern = "<base\\s(?:[^>]*?\\s)?href\\s*=\\s*[\"']?((?<=\")[^\"]*|(?<=')[^']*|[^\\s\"'>]+)"
     // A single quote only ends the content if another attribute or the end of the tag follows. Otherwise it's an apostrophe
-    static let metaTagContentPattern = "content=([\"'])(.*?)\\1(?:(?<=\")|(?=\\s*(?:[\\w:\\-]+\\s*=|[\\w:\\-]*\\s*/?$)))"
+    static let metaTagContentPattern = "content=([\"'])(.*?)\\1(?:(?<=\")|(?=\\s*(?:[\\w:\\-]+\\s+)*(?:[\\w:\\-]+\\s*=|[\\w:\\-]*\\s*/?$)))"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
