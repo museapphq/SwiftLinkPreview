@@ -127,6 +127,7 @@ class ImageTests: XCTestCase {
         PageStub.contentTypeOfSecondGET = contentTypeOfSecondGET
         PageStub.encoding = encoding
         PageStub.userAgentsOfGET = []
+        PageStub.pathsOfHEAD = []
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PageStub.self]
@@ -635,11 +636,16 @@ class ImageTests: XCTestCase {
             let cache = InMemoryCache()
 
             // The second page is cached because the first one refreshes to it, and the third one refreshes to it too
-            for url in ["https://example.com/old/post", "https://example.com/next", "https://example.com/other/post"] {
+            for (url, paths) in [("https://example.com/old/post", ["/old/post", "/next"]), ("https://example.com/next", []), ("https://example.com/other/post", ["/other/post", "/next"])] {
                 let result = try previewPage(at: url, refreshes: refreshes, contentTypeOfHEAD: contentType, cache: cache)
 
                 XCTAssertEqual(result.url?.absoluteString, url, contentType)
                 XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/next", contentType)
+                XCTAssertEqual(PageStub.pathsOfHEAD, paths, contentType)
+
+                for cachedURL in [url, "https://example.com/next"] {
+                    XCTAssertEqual(cache.slp_getCachedResponse(url: cachedURL)?.finalUrl?.absoluteString, "https://example.com/next", contentType)
+                }
             }
         }
 
@@ -693,6 +699,20 @@ class ImageTests: XCTestCase {
         let result = try previewPage(at: "https://example.com/out?url=https%3A%2F%2Fwww.example.org%2Fpost", refreshes: ["/post": "0; url=/next"])
 
         XCTAssertEqual(result.finalUrl?.absoluteString, "https://www.example.org/next")
+
+    }
+
+    func testMetaRefreshToApp() throws {
+
+        // Only the app can open the link, so the preview describes the page itself
+        let head = "<meta http-equiv=\"refresh\" content=\"0; url=myapp://post/1\">" + openGraphImage("a.png")
+
+        for contentType in ["text/html", "text/plain"] {
+            let result = try previewPage(head: head, contentTypeOfHEAD: contentType)
+
+            XCTAssertEqual(result.finalUrl?.absoluteString, "https://example.com/blog/post", contentType)
+            XCTAssertEqual(result.image, "https://example.com/blog/a.png", contentType)
+        }
 
     }
 
@@ -804,10 +824,14 @@ class ImageTests: XCTestCase {
 
     func testMetaRefreshThatRepeats() throws {
 
-        // A page that reloads itself, and two pages that refresh to each other
+        // A page that reloads itself, and two pages that refresh to each other.
+        // The final URL alone doesn't show how many refreshes were followed, but the HEAD requests do
         for contentType in ["text/html", "text/plain"] {
             XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "300;url=/blog/post"], contentTypeOfHEAD: contentType).finalUrl?.absoluteString, "https://example.com/blog/post", contentType)
+            XCTAssertEqual(PageStub.pathsOfHEAD, ["/blog/post"], contentType)
+
             XCTAssertEqual(try previewPage(at: "https://example.com/a", refreshes: ["/a": "0;url=/b", "/b": "0;url=/a"], contentTypeOfHEAD: contentType).finalUrl?.absoluteString, "https://example.com/a", contentType)
+            XCTAssertEqual(PageStub.pathsOfHEAD, ["/a", "/b", "/a"], contentType)
         }
 
     }
@@ -848,6 +872,7 @@ private class PageStub: URLProtocol {
     static var contentTypeOfSecondGET: String?
     static var encoding = String.Encoding.utf8
     static var userAgentsOfGET: [String?] = []
+    static var pathsOfHEAD: [String] = []
 
     override class func canInit(with request: URLRequest) -> Bool {
         return true
@@ -868,7 +893,11 @@ private class PageStub: URLProtocol {
             return
         }
 
-        if !isHEAD { PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent")) }
+        if isHEAD {
+            PageStub.pathsOfHEAD.append(url.path)
+        } else {
+            PageStub.userAgentsOfGET.append(request.value(forHTTPHeaderField: "User-Agent"))
+        }
 
         let contentTypeOfGET = PageStub.userAgentsOfGET.count == 2 ? PageStub.contentTypeOfSecondGET : nil
         let contentType = isHEAD ? PageStub.contentTypeOfHEAD : contentTypeOfGET ?? PageStub.contentTypeOfGET
