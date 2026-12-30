@@ -69,6 +69,20 @@ extension String {
 
     }
 
+    private static let decodedEntities = NSCache<NSString, NSString>()
+
+    // The same as `decoded`, for a single entity that can be on a page many times
+    private var cachedDecoded: String {
+
+        if let value = String.decodedEntities.object(forKey: self as NSString) { return value as String }
+
+        // `decoded` returns the same string if it fails, and it can work the next time
+        let value = self.decoded
+        if value != self { String.decodedEntities.setObject(value as NSString, forKey: self as NSString) }
+        return value
+
+    }
+
     // Decode the HTML entities in a URL from an attribute, like "&amp;", "&eacute;" or "&#038;".
     // `decoded` can't be used for a whole URL: it also changes text that only looks like an entity, like "&copy=2"
     var urlEntitiesDecoded: String {
@@ -89,7 +103,7 @@ extension String {
                 character = code.flatMap { Unicode.Scalar($0) }.map { String($0) }
             } else {
                 // The ";" is still there if the name is unknown, or if only its start is known: "&copyright;" becomes "©right;"
-                let value = named[name] ?? entity.decoded
+                let value = named[name] ?? entity.cachedDecoded
                 character = value.hasSuffix(";") && name != "semi" ? nil : value
             }
 
