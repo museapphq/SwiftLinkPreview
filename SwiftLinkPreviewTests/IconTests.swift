@@ -161,6 +161,7 @@ class IconTests: XCTestCase {
 
     func testLinkWithEntitiesInHref() {
         XCTAssertEqual(icon("<link rel=\"icon\" href=\"/icon.png?v=1&amp;s=2\">"), "https://example.com/icon.png?v=1&s=2")
+        XCTAssertEqual(icon("<link rel=\"icon\" href=\"/ic&ocirc;ne.png?v=1&AMP;s=2\">"), "https://example.com/ic%C3%B4ne.png?v=1&s=2")
     }
 
     fileprivate func random(array: [String]) -> String {

@@ -334,11 +334,116 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testImageWithNamedEntitiesInURL() throws {
+
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&AMP;h=2")).image, "https://example.com/p.png?w=1&h=2")
+        XCTAssertEqual(try previewPage(body: "<img class=\"a\" src=\"/caf&eacute;.png\" alt=\"\">").image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: "<base href=\"/caf&eacute;/\">" + openGraphImage("a.png")).image, "https://example.com/caf%C3%A9/a.png")
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=/caf&eacute;?a=1&AMP;b=2"]).finalUrl?.absoluteString, "https://example.com/caf%C3%A9?a=1&b=2")
+
+        // The case of a name matters
+        XCTAssertEqual(try previewPage(head: openGraphImage("/&Eacute;t&eacute;.png")).image, "https://example.com/%C3%89t%C3%A9.png")
+
+    }
+
+    func testImageWithEntitiesInAbsoluteURL() throws {
+
+        for entity in ["&eacute;", "&#233;", "&#xE9;"] {
+            XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/caf\(entity).png")).image, "https://cdn.example.org/caf%C3%A9.png", entity)
+
+            // URL(string:) can encode "%C3%A9" a second time if the space next to it isn't encoded too
+            XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/caf\(entity) au lait.png")).image, "https://cdn.example.org/caf%C3%A9%20au%20lait.png", entity)
+            XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=https://example.com/caf\(entity) au lait"]).finalUrl?.absoluteString, "https://example.com/caf%C3%A9%20au%20lait", entity)
+        }
+
+        // A host isn't percent-encoded
+        XCTAssertEqual(try previewPage(head: openGraphImage("https://bücher.example/caf&eacute;.png")).image, "https://bücher.example/caf%C3%A9.png")
+
+    }
+
+    func testNamedEntitiesOfEveryKind() {
+
+        // An ASCII character, a digit in the name, an invisible character, one beyond U+FFFF and two at once
+        XCTAssertEqual("a&num;b".entitiesDecoded, "a#b")
+        XCTAssertEqual("a&semi;b".entitiesDecoded, "a;b")
+        XCTAssertEqual("a&frac12;b".entitiesDecoded, "a½b")
+        XCTAssertEqual("a&ZeroWidthSpace;b".entitiesDecoded, "a\u{200B}b")
+        XCTAssertEqual("a&Afr;b".entitiesDecoded, "a\u{1D504}b")
+        XCTAssertEqual("a&NotEqualTilde;b".entitiesDecoded, "a\u{2242}\u{338}b")
+
+    }
+
+    func testImageWithOldFormsOfEntitiesInURL() throws {
+
+        // Some names, and all numbers, don't need a ";". The numbers from 128 to 159 are Windows-1252 characters
+        XCTAssertEqual(try previewPage(head: openGraphImage("/caf&eacute.png")).image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/caf&#233.png")).image, "https://example.com/caf%C3%A9.png")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/it&#146;s.png")).image, "https://example.com/it%E2%80%99s.png")
+
+    }
+
+    func testTwitterImageAndVideoWithTextThatIsNotAnEntity() throws {
+
+        XCTAssertEqual(try previewPage(head: "<meta name=\"twitter:image\" content=\"/a.png?w=1&copy=2&amp;f=b.png\">").image, "https://example.com/a.png?w=1&copy=2&f=b.png")
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:video\" content=\"/a.mp4?w=1&copy=2&amp;h=3\">").video, "https://example.com/a.mp4?w=1&copy=2&h=3")
+
+    }
+
+    func testTwitterImageAndVideoWithNoBreakSpace() throws {
+
+        // It isn't the same file as one with a normal space
+        XCTAssertEqual(try previewPage(head: "<meta name=\"twitter:image\" content=\"/a&nbsp;b.png\">").image, "https://example.com/a%C2%A0b.png")
+        XCTAssertEqual(try previewPage(head: "<meta property=\"og:video\" content=\"/a&nbsp;b.mp4\">").video, "https://example.com/a%C2%A0b.mp4")
+
+    }
+
+    func testManyURLsWithEntities() {
+
+        // A page can have the same entity, or text that only looks like one, in every image URL
+        let start = Date()
+        for _ in 0 ..< 2000 {
+            XCTAssertEqual("/caf&eacute;.png?a=1&Amp;b=2".entitiesDecoded, "/café.png?a=1&Amp;b=2")
+        }
+
+        // The HTML importer took more than 20 seconds
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+
+    }
+
+    func testPageWithEntitiesThatAreEncodedTwice() throws {
+
+        let head = """
+            <meta property="og:title" content="A&amp;nbsp;title">
+            <meta property="og:description" content="A&amp;nbsp;description">
+            <meta property="og:video" content="/a&amp;nbsp;video.mp4">
+            <link rel="icon" href="/an&amp;nbsp;icon.png">
+            """
+
+        for image in [openGraphImage("/an&amp;nbsp;image.png"), "<meta name=\"twitter:image\" content=\"/an&amp;nbsp;image.png\">", "<img src=\"/an&amp;nbsp;image.png\">"] {
+            let result = try previewPage(head: head, body: image)
+
+            XCTAssertEqual(result.title, "A&nbsp;title")
+            XCTAssertEqual(result.description, "A&nbsp;description")
+            XCTAssertEqual(result.video, "https://example.com/a&nbsp;video.mp4")
+            XCTAssertEqual(result.icon, "https://example.com/an&nbsp;icon.png")
+            XCTAssertEqual(result.image, "https://example.com/an&nbsp;image.png", image)
+        }
+
+        XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=/a&amp;nbsp;page"]).finalUrl?.absoluteString, "https://example.com/a&nbsp;page")
+
+    }
+
     func testImageWithTextThatIsNotAnEntity() throws {
 
-        // Only a complete entity is decoded, and only once
+        // A name before a "=" isn't an entity, and an entity is only decoded once
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?w=1&copy=2")).image, "https://example.com/p.png?w=1&copy=2")
         XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;amp;b")).image, "https://example.com/p.png?q=a&amp;b")
+        XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a&amp;eacute;b")).image, "https://example.com/p.png?q=a&eacute;b")
+
+        // These aren't names of entities. "&copyright;" starts with one, and "&Amp;" has the wrong case
+        for text in ["&copyright;", "&Amp;", "&unknown;"] {
+            XCTAssertEqual(try previewPage(head: openGraphImage("/p.png?q=a\(text)b")).image, "https://example.com/p.png?q=a\(text)b")
+        }
 
     }
 

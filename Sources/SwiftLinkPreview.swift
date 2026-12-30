@@ -343,7 +343,7 @@ extension SwiftLinkPreview {
 
         for meta in Regex.pregMatchAll( html, regex: Regex.metaTagPattern, index: 1 ) {
             if Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "http-equiv" ), index: 1 )?.lowercased() == "refresh",
-               let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.urlEntitiesDecoded,
+               let value = Regex.pregMatchFirst( meta, regex: Regex.attributePattern( "content" ), index: 1 )?.entitiesDecoded,
                let redirectString = Regex.pregMatchFirst( value, regex: Regex.refreshURLPattern, index: 1 ),
                // The refresh is relative to the base tag before it. A browser hasn't read a later one yet
                let start = html.range( of: meta )?.lowerBound,
@@ -660,7 +660,7 @@ extension SwiftLinkPreview {
 
         for type in ["apple-touch-icon", "shortcut", "icon"] {
             if let link = links.first(where: { $0.rel.contains(type) }) {
-                result.icon = self.addImagePrefixIfNeeded(link.href.urlEntitiesDecoded, result: result)
+                result.icon = self.addImagePrefixIfNeeded(link.href.entitiesDecoded, result: result)
                 return result
             }
         }
@@ -696,7 +696,9 @@ extension SwiftLinkPreview {
                     if let key = Response.Key(rawValue: tag),
                         result.value(for: key) == nil {
                         if let value = Regex.pregMatchFirst(metatag, regex: Regex.metaTagContentPattern, index: 2) {
-                            let value = value.decoded.extendedTrim
+                            // A URL has no tags to remove, and a no-break space in it isn't a normal space
+                            let isURL = tag == "image" || tag == "video"
+                            let value = isURL ? value.entitiesDecoded : value.decoded.extendedTrim
                             if tag == "image" {
                                 let value = addImagePrefixIfNeeded(value, result: result)
                                 if value.isOpenGraphImage(){ result.set(value, for: key) }
@@ -720,7 +722,7 @@ extension SwiftLinkPreview {
         var result = result
 
         if let base = Regex.pregMatchAll(htmlCode, regex: Regex.baseTagPattern, index: 1).first {
-            result.set(base.urlEntitiesDecoded, for: .baseURL)
+            result.set(base.entitiesDecoded, for: .baseURL)
         }
 
         return result
@@ -779,14 +781,14 @@ extension SwiftLinkPreview {
                 // Should look for <meta property="og:image" content=""/> first instead of <img/> tag.
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0.entitiesDecoded, result: result) }
                     result.images = imgs
                     result.image = imgs.first
                 } else {
                     // If no OpenGraph image found pick any from <img/> tag to show.
                     let values = Regex.pregMatchAll(htmlCode, regex: Regex.imageTagPattern, index: 2).filter { !$0.isEmpty }
                     if !values.isEmpty {
-                        let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
+                        let imgs = values.map { self.addImagePrefixIfNeeded($0.entitiesDecoded, result: result) }
                         result.images = imgs
                         result.image = imgs.first
                     }
@@ -796,7 +798,7 @@ extension SwiftLinkPreview {
         } else {
                 let values = Regex.pregMatchAll(htmlCode, regex: Regex.secondaryImageTagPattern, index: 2)
                 if !values.isEmpty {
-                    let imgs = values.map { self.addImagePrefixIfNeeded($0.urlEntitiesDecoded, result: result) }
+                    let imgs = values.map { self.addImagePrefixIfNeeded($0.entitiesDecoded, result: result) }
                     result.images = imgs
                     result.image = imgs.first
                 }
@@ -816,7 +818,7 @@ extension SwiftLinkPreview {
         if mainPrice == nil || mainPrice?.isEmpty ?? true {
             let values = Regex.pregMatchAll(htmlCode, regex: Regex.pricePattern, index: 1)
             if !values.isEmpty {
-                result.price = values.first
+                result.price = values.first?.entitiesDecoded
             }
         }
         
@@ -832,14 +834,22 @@ extension SwiftLinkPreview {
 
     }
 
-    // Make a relative URL absolute. An absolute URL, or one that can't be parsed, is only trimmed
+    // Make a relative URL absolute. An absolute URL is only trimmed, unless it has a letter like "é", which isn't
+    // valid in a URL. One that can't be parsed is only trimmed too
     fileprivate func resolveURL(_ string: String, base: URL?) -> String {
 
         let string = string.trim
         guard let base = base else { return string }
 
         let encoded = string.invalidURLCharactersEncoded
-        guard URL(string: encoded)?.scheme == nil else { return string }
+        guard URL(string: encoded)?.scheme == nil else {
+            // Encode every invalid character after the host, not only the letter. If one is left, URL(string:) can
+            // encode the valid escapes a second time. A host isn't percent-encoded
+            guard string.utf8.contains(where: { $0 > 0x7F }),
+                let host = string.range(of: "^[^:/?#]+:(//[^/?#]*)?", options: .regularExpression)
+                else { return string }
+            return string[host] + String(string[host.upperBound...]).invalidURLCharactersEncoded
+        }
 
         // A colon in the first part of a path, like "12:30.jpg", is only allowed after "./"
         let url = URL(string: encoded, relativeTo: base) ?? URL(string: "./" + encoded, relativeTo: base)

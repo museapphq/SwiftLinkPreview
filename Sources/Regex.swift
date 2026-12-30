@@ -40,6 +40,14 @@ class Regex {
     static let metaTagContentPattern = "content=([\"'])(.*?)\\1(?:(?<=\")|(?=[^\"']*(?:=\\s*[\"']|$)))"
     static let cannonicalUrlPattern = "([^\\+&#@%\\?=~_\\|!:,;]+)"
     static let rawTagPattern = "<[^>]+>"
+    // The attributes and the end of a tag in text. Unlike endOfTagPattern, it needs the ">": "a<b<c" is text, not a tag
+    static let endOfTextTagPattern = "(?>(?:(?>[^>=]+)|=(?>(?:\\s*(?:\"[^\"]*\"|'[^']*')(?=\\s|/?>))?))*)>"
+    // Markup in text: a comment, a whole script or style, or any other tag. Another "<" is part of the text
+    static let textMarkupPattern = "(?is)<!--.*?-->|<(script|style)\\b.*?</\\1\\s*>|</?[a-z]" + endOfTextTagPattern
+    // The tags that separate words: a line break, or the start or end of a block in the HTML standard
+    static let separatingTagPattern = "(?i)</?(?:address|article|aside|blockquote|br|caption|center|d[dlt]|details|dialog|dir|div|fieldset|figcaption|figure|footer|form|h[1-6r]|header|hgroup|legend|li|main|menu|nav|ol|p|pre|search|section|summary|table|t[dhr]|ul)\\b" + endOfTextTagPattern
+    // A name needs a ";" if a "=" follows, as in "?a=1&copy=2"
+    static let entityPattern = "&(?:#[0-9]+;?|#[xX][0-9A-Fa-f]+;?|[A-Za-z][A-Za-z0-9]*+(?:;|(?!=)))"
     static let inlineStylePattern = "<style(.*?)>(.*?)</style>"
     static let inlineScriptPattern = "<script(.*?)>(.*?)</script>"
     static let linkPattern = Regex.openingTagPattern("link")
