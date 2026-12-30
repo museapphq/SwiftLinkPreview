@@ -381,9 +381,16 @@ extension SwiftLinkPreview {
             } else {
                 if let finalResult = response?.url {
                     if (finalResult.absoluteString == url.absoluteString) {
+                        let isImageLink = url.absoluteString.isImage()
+
+                        // If HEAD is an error, its type says nothing about the link, which can be a large file. So don't load it twice:
+                        // extractInfo loads it and looks for a refresh too, unless it is an image link or has another link in its query
+                        let isErrorOfHEAD = (response as? HTTPURLResponse).map { $0.statusCode >= 400 } ?? false
+                        let isLoadedLater = !isImageLink && self.extractInURLRedirectionIfNeeded( url ) == url
+
                         // An image link is only loaded if it is known to be a page, so look for XHTML too. Other links are always loaded
                         let mimeType = response?.mimeType ?? ""
-                        if mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && url.absoluteString.isImage() ) {
+                        if !( isErrorOfHEAD && isLoadedLater ), mimeType.contains( "/html" ) || ( mimeType.contains( "html" ) && isImageLink ) {
                             self.session.dataTask( with: self.pageRequest( url ), completionHandler: { data, response, error in
                                 guard !cancellable.isCancelled
                                 else { return }
@@ -521,7 +528,7 @@ extension SwiftLinkPreview {
 
             if !cancellable.isCancelled {
                 if let source = self.decodePage(data, response: httpResponse) {
-                    // unshortenURL only looks for a refresh if the HEAD response is HTML, and some servers only say that for GET.
+                    // unshortenURL doesn't look for a refresh if HEAD is an error or isn't HTML, and some servers only send the page for GET.
                     // The type can also be application/xhtml+xml
                     if httpResponse.mimeType?.contains("html") ?? false,
                         let redirectURL = self.refreshURL(in: source, pageURL: httpResponse.url ?? url, refreshed: refreshed) {
