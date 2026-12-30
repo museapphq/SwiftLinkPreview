@@ -357,13 +357,14 @@ class ImageTests: XCTestCase {
 
     func testManyURLsWithTheSameEntity() {
 
-        // Decoding a named entity takes a few milliseconds, so it must not be repeated for every image on a page
+        // Decoding a named entity takes a few milliseconds, so it must not be repeated for every image on a page.
+        // That would take 20 seconds or more here, so the limit leaves room for a busy Mac
         let start = Date()
-        for _ in 0 ..< 2000 {
+        for _ in 0 ..< 5000 {
             XCTAssertEqual("/caf&eacute;.png".urlEntitiesDecoded, "/caf%C3%A9.png")
         }
 
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
 
     }
 
