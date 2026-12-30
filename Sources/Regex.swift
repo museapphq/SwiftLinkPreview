@@ -21,9 +21,9 @@ class Regex {
     static let quotedImageURLPattern = "[\"']((?<=\")\\s*[^\"\\s][^\"]*(?=\")|(?<=')\\s*[^'\\s<][^'<]*(?='[^\"'>]*(?:=\\s*[\"']|>)))[\"']"
     // Matches any other tag as a whole, with an empty group 2, to skip an image in the value of an attribute.
     // The name of the attribute has to follow a space or a quote, to skip a binding like :src='product.image'. Also skips
-    // a single-quoted source that is a template, like '/a_{width}x.png', or a placeholder: an inline image, or any image
+    // a single-quoted source that is a template, with "{{" or "{width}" in it, or a placeholder: an inline image, or any image
     // with a URL in a data-src or data-lazy-src after it in the same tag. In double quotes, those are found as they always were
-    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?(?<=[\\s\"'])[\\w\\-]*)src=(?!'(?:\\s*data:|[^']*(?:\\{|'(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?(?<=[\\s\"'])data-[\\w\\-]*src=[\"'](?!\\s*(?:[\"']|data:)|[^\"']*\\{))))" + quotedImageURLPattern + endOfTagPattern + "|<[a-z]" + endOfTagPattern
+    static let imageTagPattern = "<img((?:[^>\"']|\"[^\"]*\"|'[^']*')+?(?<=[\\s\"'])[\\w\\-]*)src=(?!'(?:\\s*data:|[^']*(?:\\{(?:\\{|width\\})|'(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?(?<=[\\s\"'])data-(?:lazy-)?src=[\"'](?!\\s*(?:[\"']|data:)|[^\"']*\\{(?:\\{|width\\})))))" + quotedImageURLPattern + endOfTagPattern + "|<[a-z]" + endOfTagPattern
     // Finds the content after og:image and a quote, or anywhere in a meta tag with og:image as its property or name
     static let secondaryImageTagPattern = "(og:image[\"'][^>]+?|<meta(?=[^>]*?\\s(?:property|name)\\s*=\\s*[\"']og:image[\"'])[^>]*?\\s)content=" + quotedImageURLPattern + "(.*?)[/]?>"
     static let titlePattern = "<title(.*?)>(.*?)</title>"
