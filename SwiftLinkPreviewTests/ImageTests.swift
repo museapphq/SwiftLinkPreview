@@ -365,6 +365,12 @@ class ImageTests: XCTestCase {
         XCTAssertEqual(try previewPage(head: openGraphImage("a") + "<meta property=\"og:title\" content=\"Title\">").images, ["https://example.com/blog/a"])
         XCTAssertEqual(slp.crawlImages(openGraphImage("a") + openGraphImage("b"), result: Response()).images, ["a", "b"])
 
+        // The first image is the main one, even if only a later one has a file extension
+        let result = try previewPage(head: openGraphImage("a") + openGraphImage("b.png"))
+
+        XCTAssertEqual(result.image, "https://example.com/blog/a")
+        XCTAssertEqual(result.images, ["https://example.com/blog/a", "https://example.com/blog/b.png"])
+
     }
 
     func testImageTagWithOneCharacterURL() throws {
@@ -379,7 +385,7 @@ class ImageTests: XCTestCase {
 
     func testImageWithBlankURL() throws {
 
-        // A blank URL would resolve to the page itself, which isn't an image
+        // A blank URL would resolve to the folder of the page, which isn't an image
         for url in ["", " ", "\n  "] {
             XCTAssertNil(try previewPage(head: openGraphImage(url) + "<meta property=\"og:title\" content=\"Title\">").image, url.debugDescription)
             XCTAssertNil(try previewPage(body: "<img src=\"\(url)\" alt=\"Photo\">").image, url.debugDescription)
