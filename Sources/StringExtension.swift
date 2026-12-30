@@ -69,20 +69,32 @@ extension String {
 
     }
 
-    // Decode the HTML entities in a URL from an attribute, like "&amp;" or "&#038;".
-    // `decoded` can't be used for a URL: it also changes text that only looks like an entity, like "&copy=2"
+    // Decode the HTML entities in a URL from an attribute, like "&amp;", "&eacute;" or "&#038;".
+    // `decoded` can't be used for a whole URL: it also changes text that only looks like an entity, like "&copy=2"
     var urlEntitiesDecoded: String {
 
+        // `decoded` is slow, so don't use it for the names that are common in a URL
         let named = ["amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">"]
+        let ascii = CharacterSet(charactersIn: "\u{0}"..."\u{7F}")
         var result = ""
         var rest = self[...]
 
-        while let range = rest.range(of: "&(amp|quot|apos|lt|gt|#[0-9]+|#[xX][0-9A-Fa-f]+);", options: .regularExpression) {
-            let name = rest[range].dropFirst().dropLast().lowercased()
-            let code = name.hasPrefix("#x") ? UInt32(name.dropFirst(2), radix: 16) : UInt32(name.dropFirst())
-            let character = named[name] ?? code.flatMap { Unicode.Scalar($0) }.map { String($0) }
+        while let range = rest.range(of: "&([A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);", options: .regularExpression) {
+            let entity = String(rest[range])
+            let name = String(entity.dropFirst().dropLast())
+            var character: String?
 
-            result += rest[..<range.lowerBound] + (character ?? String(rest[range]))
+            if name.hasPrefix("#") {
+                let code = name.lowercased().hasPrefix("#x") ? UInt32(name.dropFirst(2), radix: 16) : UInt32(name.dropFirst())
+                character = code.flatMap { Unicode.Scalar($0) }.map { String($0) }
+            } else {
+                // The ";" is still there if the name is unknown, or if only its start is known: "&copyright;" becomes "©right;"
+                let value = named[name] ?? entity.decoded
+                character = value.hasSuffix(";") && name != "semi" ? nil : value
+            }
+
+            // An absolute URL isn't encoded later, so a letter like "é" has to be encoded here
+            result += rest[..<range.lowerBound] + (character?.addingPercentEncoding(withAllowedCharacters: ascii) ?? entity)
             rest = rest[range.upperBound...]
         }
 
