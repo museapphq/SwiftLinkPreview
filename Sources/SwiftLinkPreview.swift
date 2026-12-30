@@ -115,7 +115,7 @@ open class SwiftLinkPreview: NSObject {
                 if cancellable.isCancelled {return}
 
                 // If extractInfo finds a refresh, this starts again with the URL that the page refreshes to
-                func previewPage(at link: URL, refreshed: Set<URL>) {
+                func previewPage(at link: URL, refreshed: Set<URL>, onError: @escaping (PreviewError) -> Void) {
 
                     self.unshortenURL(link, refreshed: refreshed, cancellable: cancellable, completion: { unshortened, pageURL, refreshed in
                         if var result = self.cache.slp_getCachedResponse(url: unshortened.absoluteString) {
@@ -132,8 +132,8 @@ open class SwiftLinkPreview: NSObject {
                             // The final URL can come from the query, and then it isn't known to be a page, unless the page has that URL
                             let isPage = pageURL != nil && [unshortened, pageURL].contains(result.finalUrl)
 
-                            self.extractInfo(response: result, isPage: isPage, refreshed: refreshed, cancellable: cancellable, onRefresh: {
-                                previewPage(at: $0, refreshed: refreshed.union([$0]))
+                            self.extractInfo(response: result, isPage: isPage, refreshed: refreshed, cancellable: cancellable, onRefresh: { redirectURL, previewWithoutRefresh in
+                                previewPage(at: redirectURL, refreshed: refreshed.union([redirectURL]), onError: { _ in previewWithoutRefresh() })
                             }, completion: {
                                 result.finalUrl = $0.finalUrl
                                 result.canonicalUrl = $0.canonicalUrl
@@ -152,9 +152,9 @@ open class SwiftLinkPreview: NSObject {
                                 self.cache.slp_setCachedResponse(url: url.absoluteString, response: result)
 
                                 successResponseQueue(result)
-                            }, onError: errorResponseQueue)
+                            }, onError: onError)
                         }
-                    }, onError: errorResponseQueue)
+                    }, onError: onError)
                 }
 
                 // Another URL can lead to the same page, so a cached response can have that URL
@@ -162,7 +162,7 @@ open class SwiftLinkPreview: NSObject {
                     result.url = url
                     successResponseQueue(result)
                 } else {
-                    previewPage(at: url, refreshed: [])
+                    previewPage(at: url, refreshed: [], onError: errorResponseQueue)
                 }
             }
         } else {
@@ -444,8 +444,9 @@ extension SwiftLinkPreview {
     }
 
     // Extract HTML code and the information contained on it, unless the page refreshes to another one.
+    // Then onRefresh gets that URL, and a closure that extracts the information anyway if the URL has no preview.
     // A URL with an image extension is an image, unless it is known to be a page
-    fileprivate func extractInfo(response: Response, isPage: Bool, refreshed: Set<URL>, cancellable: Cancellable, onRefresh: @escaping (URL) -> Void, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
+    fileprivate func extractInfo(response: Response, isPage: Bool, refreshed: Set<URL>, cancellable: Cancellable, onRefresh: @escaping (URL, @escaping () -> Void) -> Void, completion: @escaping (Response) -> Void, onError: @escaping (PreviewError) -> Void) {
 
         guard !cancellable.isCancelled, let url = response.finalUrl else { return }
 
@@ -524,7 +525,9 @@ extension SwiftLinkPreview {
                     // The type can also be application/xhtml+xml
                     if httpResponse.mimeType?.contains("html") ?? false,
                         let redirectURL = self.refreshURL(in: source, pageURL: httpResponse.url ?? url, refreshed: refreshed) {
-                        onRefresh(redirectURL)
+                        onRefresh(redirectURL) {
+                            self.parseHtmlString(source, response: response, completion: completion)
+                        }
                         return
                     }
 

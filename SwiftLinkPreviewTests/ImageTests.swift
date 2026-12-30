@@ -648,7 +648,7 @@ class ImageTests: XCTestCase {
                 }
             }
 
-            // The third one uses the cached response for /next. Only the search for a refresh downloads a page, and for /next it needs an HTML HEAD
+            // The third one uses the cached response for /next. It only downloads /next to look for a refresh, if HEAD is HTML
             XCTAssertEqual(PageStub.userAgentsOfGET.count, contentType == "text/html" ? 2 : 1, contentType)
         }
 
