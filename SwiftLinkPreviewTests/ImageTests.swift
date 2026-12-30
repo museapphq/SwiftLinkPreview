@@ -576,8 +576,12 @@ class ImageTests: XCTestCase {
         }
 
         XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' x-show=\"photos.length > 0\" data-src=\"/a.png\">").images, ["https://example.com/a.png"])
-        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' data-lazy-src='/a.png'>").images, ["https://example.com/a.png"])
-        XCTAssertEqual(try previewPage(body: "<img src='/blank.gif' data-flickity-lazyload-src=\"/a.png\">").images, ["https://example.com/a.png"])
+        for name in ["data-lazy-src", "data-lazysrc", "data-flickity-lazyload-src"] {
+            for attributes in ["src='/blank.gif' \(name)=\"/a.png\"", "src='/blank.gif' \(name)='/a.png'", "\(name)='/a.png'"] {
+                XCTAssertEqual(try previewPage(body: "<img \(attributes)>").images, ["https://example.com/a.png"], attributes)
+            }
+        }
+
         XCTAssertEqual(try previewPage(body: "<img src=' data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src=\"/a.png\">").images, ["https://example.com/a.png"])
 
         // It's the only image if the data-src isn't one
