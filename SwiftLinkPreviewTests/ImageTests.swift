@@ -348,10 +348,16 @@ class ImageTests: XCTestCase {
 
     func testImageWithEntitiesInAbsoluteURL() throws {
 
-        // An absolute URL isn't encoded later, so a decoded letter must already be valid in a URL
         for entity in ["&eacute;", "&#233;", "&#xE9;"] {
             XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/caf\(entity).png")).image, "https://cdn.example.org/caf%C3%A9.png", entity)
+
+            // URL(string:) can encode "%C3%A9" a second time if the space next to it isn't encoded too
+            XCTAssertEqual(try previewPage(head: openGraphImage("https://cdn.example.org/caf\(entity) au lait.png")).image, "https://cdn.example.org/caf%C3%A9%20au%20lait.png", entity)
+            XCTAssertEqual(try previewPage(refreshes: ["/blog/post": "0; url=https://example.com/caf\(entity) au lait"]).finalUrl?.absoluteString, "https://example.com/caf%C3%A9%20au%20lait", entity)
         }
+
+        // A host isn't percent-encoded
+        XCTAssertEqual(try previewPage(head: openGraphImage("https://bücher.example/caf&eacute;.png")).image, "https://bücher.example/caf%C3%A9.png")
 
     }
 
