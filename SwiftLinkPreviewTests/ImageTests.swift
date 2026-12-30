@@ -358,6 +358,47 @@ class ImageTests: XCTestCase {
 
     }
 
+    func testOpenGraphImageWithoutImageExtension() throws {
+
+        // The order of the attributes makes no difference
+        for url in ["https://example.com/photo.jpg?w=1200", "https://example.com/photos/1200", "https://example.com/photo.webp"] {
+            for tag in ["<meta property=\"og:image\" content=\"\(url)\">", "<meta content=\"\(url)\" property=\"og:image\">", "<meta data-rh=\"true\" content=\"\(url)\" property=\"og:image\" />"] {
+                let result = try previewPage(head: tag, body: "<img class=\"a\" src=\"/body.png\" alt=\"\">")
+
+                XCTAssertEqual(result.image, url, tag)
+                XCTAssertEqual(result.images, [url], tag)
+            }
+        }
+
+    }
+
+    func testOpenGraphImagesWithAttributesInAnyOrder() {
+
+        let tags = "<meta content=\"/first?w=1\" property=\"og:image\"><meta property=\"og:image\" content=\"/second?w=1\"><meta content=\"/third.png\" property=\"og:image\">"
+
+        XCTAssertEqual(slp.crawlImages(tags, result: Response()).images, ["/first?w=1", "/second?w=1", "/third.png"])
+
+    }
+
+    func testOpenGraphImageWithContentBeforePropertyAndTwitterImage() throws {
+
+        // The Open Graph image is used, like it is when its property comes first
+        let result = try previewPage(head: "<meta name=\"twitter:image\" content=\"/twitter.png\"><meta content=\"/a.png?w=1200\" property=\"og:image\">")
+
+        XCTAssertEqual(result.image, "https://example.com/a.png?w=1200")
+
+    }
+
+    func testContentThatIsNotAnOpenGraphImage() throws {
+
+        let image = "<img class=\"a\" src=\"/body.png\" alt=\"\">"
+
+        for tag in ["<meta content=\"1200\" property=\"og:image:width\">", "<meta property=\"og:description\" content=\"About og:image\">", "<meta content=\"About og:image\" property=\"og:description\">", "<meta content=\"\" property=\"og:image\">", "<meta content=\"/\" property=\"og:image\">", "<meta content=\"/other\" property=\"og:url\"><meta property=\"og:image\">"] {
+            XCTAssertEqual(try previewPage(head: tag, body: image).image, "https://example.com/body.png", tag)
+        }
+
+    }
+
     // MARK: - Short URLs
     func testOpenGraphImageWithOneCharacterURL() throws {
 
